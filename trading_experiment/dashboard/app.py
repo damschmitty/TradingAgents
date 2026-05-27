@@ -121,7 +121,7 @@ def _heatmap_col(date_iso: str) -> str:
 
 
 _ACCENT_RE = re.compile(
-    r"\{accent(?P<cls>\.[a-z]+)?\}(?P<inner>[^{}]+?)\{/accent\}"
+    r"\{accent(?P<cls>\.[a-z]+)?\}(?P<inner>[^{}]+?)\{/accent(?:\.[a-z]+)?\}"
 )
 
 
