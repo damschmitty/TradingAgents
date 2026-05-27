@@ -1,0 +1,48 @@
+{% set s = artifact.scorecard %}
+<div class="scorecard">
+  <div class="kpi">
+    <div class="label">Portfolio</div>
+    <div class="value">${{ "{:,.0f}".format(s.portfolio_value_usd) }}</div>
+    <div class="delta {% if s.inception_pnl_usd < 0 %}neg{% elif s.inception_pnl_usd > 0 %}pos{% endif %}">
+      {{ s.inception_pnl_usd | signed_usd }} since inception · {{ s.inception_pnl_pct | signed_pct }}
+    </div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">Today's P&amp;L</div>
+    <div class="value {% if s.day_pnl_usd < 0 %}neg{% elif s.day_pnl_usd > 0 %}pos{% endif %}">
+      {{ s.day_pnl_usd | signed_usd }}
+    </div>
+    <div class="delta {% if s.day_pnl_pct < 0 %}neg{% elif s.day_pnl_pct > 0 %}pos{% endif %}">
+      {{ s.day_pnl_pct | signed_pct }}{% if s.spy_day_pct is not none %} · vs SPY {{ s.spy_day_pct | signed_pct }}{% endif %}
+    </div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">Deployed</div>
+    <div class="value">{{ s.deployed_pct | round(0, "common") | int }}%</div>
+    <div class="delta">${{ "{:,.0f}".format(s.cash_usd) }} cash · {{ s.open_positions }} position{% if s.open_positions != 1 %}s{% endif %}</div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">Signals today</div>
+    <div class="value {% if s.signals_buy >= 6 and s.signals_sell == 0 %}warn{% endif %}">
+      {{ s.signals_buy }} BUY · {{ s.signals_sell }} SELL
+    </div>
+    <div class="delta">{{ s.signals_acted }} acted · {{ s.signals_skipped }} skipped</div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">LLM cost today</div>
+    <div class="value {{ cost_class }}">${{ "%.2f" | format(s.llm_cost_today_usd) }}</div>
+    <div class="delta">7-day avg ${{ "%.2f" | format(s.llm_cost_7d_avg_usd) }} · cum ${{ "%.2f" | format(s.llm_cost_cum_usd) }}</div>
+  </div>
+
+  <div class="kpi">
+    <div class="label">Run health</div>
+    <div class="value {% if s.runs_consecutive_ok == s.runs_consecutive_total %}pos{% else %}neg{% endif %}">
+      {{ s.runs_consecutive_ok }} / {{ s.runs_consecutive_total }}
+    </div>
+    <div class="delta">consecutive successful runs</div>
+  </div>
+</div>

@@ -1,0 +1,48 @@
+<table class="tbl">
+  <thead>
+    <tr>
+      <th>Ticker</th>
+      <th class="num">Qty</th>
+      <th class="num">Avg cost</th>
+      <th class="num">Last</th>
+      <th class="num">Mkt value</th>
+      <th class="num">Day P&amp;L</th>
+      <th class="num">Total P&amp;L</th>
+      <th>Weight</th>
+      <th>Latest signal</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% set max_weight = (holdings | map(attribute='weight_pct') | max) or 1 %}
+    {% for h in holdings %}
+      <tr>
+        <td><span class="ticker">{{ h.ticker }}</span></td>
+        <td class="num">{{ h.qty if h.qty else 0 }}</td>
+        <td class="num {% if not h.qty %}muted{% endif %}">{{ "%.2f"|format(h.avg_cost) if h.avg_cost else "—" }}</td>
+        <td class="num">{{ "%.2f"|format(h.last_price) }}</td>
+        <td class="num">{{ "{:,.0f}".format(h.market_value_usd) }}</td>
+        <td class="num {% if h.day_pnl_usd is none %}muted{% elif h.day_pnl_usd >= 0 %}pos-pl{% else %}neg-pl{% endif %}">
+          {{ h.day_pnl_usd | signed_usd_or_dash }}
+        </td>
+        <td class="num {% if h.total_pnl_usd is none %}muted{% elif h.total_pnl_usd >= 0 %}pos-pl{% else %}neg-pl{% endif %}">
+          {{ h.total_pnl_usd | signed_usd_or_dash }}
+        </td>
+        <td class="bar-cell">
+          {% set bar_pct = (h.weight_pct / max_weight * 100) if max_weight else 0 %}
+          <div class="pct-bar">
+            <span class="{% if h.total_pnl_usd is not none and h.total_pnl_usd < 0 %}neg{% endif %}"
+                  style="width: {{ bar_pct }}%;"></span>
+          </div>
+          <span class="pct-bar-label">{{ "%.1f"|format(h.weight_pct) }}%</span>
+        </td>
+        <td>
+          {% if h.rating %}
+            <span class="rating-chip"><span class="sw h-{{ h.rating }}"></span>{{ h.rating }}{% if h.rating_label %} · {{ h.rating_label }}{% endif %}</span>
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>

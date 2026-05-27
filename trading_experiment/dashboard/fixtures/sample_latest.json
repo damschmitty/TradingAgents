@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-05-26T19:34:11+00:00",
+  "run_meta": {
+    "run_id": "20260526-1530",
+    "last_run_at": "2026-05-26T19:30:08+00:00",
+    "next_run_at": "2026-05-27T19:30:00+00:00",
+    "last_run_status": "ok",
+    "service_healthy": true
+  },
+  "scorecard": {
+    "portfolio_value_usd": 98981.0,
+    "inception_pnl_usd": -1019.0,
+    "inception_pnl_pct": -1.02,
+    "day_pnl_usd": 214.0,
+    "day_pnl_pct": 0.22,
+    "spy_day_pct": 0.18,
+    "deployed_pct": 90.0,
+    "cash_usd": 9832.0,
+    "open_positions": 5,
+    "signals_buy": 12,
+    "signals_sell": 0,
+    "signals_acted": 5,
+    "signals_skipped": 7,
+    "llm_cost_today_usd": 1.84,
+    "llm_cost_7d_avg_usd": 1.71,
+    "llm_cost_cum_usd": 24.39,
+    "runs_consecutive_ok": 14,
+    "runs_consecutive_total": 14
+  },
+  "narrative": {
+    "text": "The portfolio gained {accent}+0.22%{/accent} against SPY's {accent}+0.18%{/accent}, narrowly outperforming the benchmark for the third session running. The agent issued {accent.warn}12 BUY ratings and zero SELL ratings{/accent} — the second consecutive run with no defensive signal, a pattern worth watching. Five orders filled; seven were skipped on the {accent}cash floor{/accent} guard, which is now the dominant skip reason this week. Largest contributor today was NVDA at {accent}+$148{/accent}; largest drag was TSLA at {accent.neg}−$41{/accent}. No earnings or material price moves outside one-sigma on any held name.",
+    "generated_at": "2026-05-26T19:34:11+00:00",
+    "model": "gpt-4o-mini",
+    "cost_usd": 0.003
+  },
+  "highlights": [
+    { "tag": "BIAS", "headline": "12/12 BUY ratings",  "body": "for the second run running. No SELL in 4 sessions — possible directional bias." },
+    { "tag": "FLOW", "headline": "Cash floor",         "body": "blocked 7 of 12 signals today; dominant skip reason in the trailing 7d (61%)." },
+    { "tag": "DRAG", "headline": "TSLA −1.4% MTD",     "body": "is the largest contributor to drawdown; rating has been HOLD-or-below since 19 May." },
+    { "tag": "COST", "headline": "$1.84 today",        "body": "— within 8% of the 7-day average; no spike." }
+  ],
+  "alerts": [],
+  "equity_curve": {
+    "points": [
+      { "date": "2026-04-22", "portfolio_pct":  0.00, "spy_pct":  0.00, "eqw_pct":  0.00 },
+      { "date": "2026-04-23", "portfolio_pct": -0.08, "spy_pct":  0.04, "eqw_pct":  0.12 },
+      { "date": "2026-04-24", "portfolio_pct": -0.20, "spy_pct":  0.12, "eqw_pct":  0.04 },
+      { "date": "2026-04-25", "portfolio_pct": -0.36, "spy_pct":  0.20, "eqw_pct":  0.24 },
+      { "date": "2026-04-28", "portfolio_pct": -0.48, "spy_pct":  0.24, "eqw_pct":  0.36 },
+      { "date": "2026-04-29", "portfolio_pct": -0.64, "spy_pct":  0.16, "eqw_pct":  0.24 },
+      { "date": "2026-04-30", "portfolio_pct": -0.56, "spy_pct":  0.28, "eqw_pct":  0.44 },
+      { "date": "2026-05-01", "portfolio_pct": -0.40, "spy_pct":  0.24, "eqw_pct":  0.32 },
+      { "date": "2026-05-02", "portfolio_pct": -0.52, "spy_pct":  0.32, "eqw_pct":  0.52 },
+      { "date": "2026-05-05", "portfolio_pct": -0.36, "spy_pct":  0.28, "eqw_pct":  0.44 },
+      { "date": "2026-05-06", "portfolio_pct": -0.28, "spy_pct":  0.36, "eqw_pct":  0.36 },
+      { "date": "2026-05-07", "portfolio_pct": -0.40, "spy_pct":  0.32, "eqw_pct":  0.56 },
+      { "date": "2026-05-08", "portfolio_pct": -0.32, "spy_pct":  0.40, "eqw_pct":  0.72 },
+      { "date": "2026-05-09", "portfolio_pct": -0.20, "spy_pct":  0.32, "eqw_pct":  0.36 },
+      { "date": "2026-05-12", "portfolio_pct": -1.20, "spy_pct":  0.36, "eqw_pct":  0.48 },
+      { "date": "2026-05-13", "portfolio_pct": -1.84, "spy_pct":  0.28, "eqw_pct":  0.32 },
+      { "date": "2026-05-14", "portfolio_pct": -1.00, "spy_pct":  0.40, "eqw_pct":  0.60 },
+      { "date": "2026-05-15", "portfolio_pct": -1.12, "spy_pct":  0.36, "eqw_pct":  0.48 },
+      { "date": "2026-05-16", "portfolio_pct": -1.36, "spy_pct":  0.32, "eqw_pct":  0.40 },
+      { "date": "2026-05-19", "portfolio_pct": -1.20, "spy_pct":  0.36, "eqw_pct":  0.52 },
+      { "date": "2026-05-20", "portfolio_pct": -1.08, "spy_pct":  0.32, "eqw_pct":  0.36 },
+      { "date": "2026-05-21", "portfolio_pct": -1.24, "spy_pct":  0.40, "eqw_pct":  0.56 },
+      { "date": "2026-05-22", "portfolio_pct": -1.16, "spy_pct":  0.36, "eqw_pct":  0.48 },
+      { "date": "2026-05-23", "portfolio_pct": -1.32, "spy_pct":  0.32, "eqw_pct":  0.40 },
+      { "date": "2026-05-26", "portfolio_pct": -1.02, "spy_pct":  0.36, "eqw_pct":  0.48 }
+    ],
+    "stats": {
+      "best_session_pct": 0.84,
+      "best_session_date": "2026-05-14",
+      "worst_session_pct": -0.91,
+      "worst_session_date": "2026-05-06",
+      "max_drawdown_pct": -1.84,
+      "drawdown_peak_date": "2026-05-08",
+      "drawdown_trough_date": "2026-05-13"
+    },
+    "benchmark_available": true
+  },
+  "signal_grid": {
+    "dates": [
+      "2026-05-05", "2026-05-06", "2026-05-07", "2026-05-08", "2026-05-09",
+      "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15", "2026-05-16",
+      "2026-05-19", "2026-05-20", "2026-05-21", "2026-05-26"
+    ],
+    "rows": [
+      {
+        "ticker": "NVDA",
+        "cells": [
+          { "rating": 4, "skipped": false }, { "rating": 5, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": null, "skipped": true },
+          { "rating": 5, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 5, "skipped": false }, { "rating": 4, "skipped": false },
+          { "rating": 5, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 5, "skipped": false }
+        ],
+        "avg": 4.4
+      },
+      {
+        "ticker": "AAPL",
+        "cells": [
+          { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false },
+          { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": null, "skipped": true }, { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false },
+          { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false }
+        ],
+        "avg": 3.5
+      },
+      {
+        "ticker": "MSFT",
+        "cells": [
+          { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false },
+          { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false },
+          { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }
+        ],
+        "avg": 3.8
+      },
+      {
+        "ticker": "GOOGL",
+        "cells": [
+          { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 2, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false },
+          { "rating": 3, "skipped": false }, { "rating": null, "skipped": true }, { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 2, "skipped": false },
+          { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 3, "skipped": false }
+        ],
+        "avg": 2.9
+      },
+      {
+        "ticker": "TSLA",
+        "cells": [
+          { "rating": 2, "skipped": false }, { "rating": 2, "skipped": false }, { "rating": 1, "skipped": false }, { "rating": 2, "skipped": false }, { "rating": 2, "skipped": false },
+          { "rating": 1, "skipped": false }, { "rating": 2, "skipped": false }, { "rating": 2, "skipped": false }, { "rating": 2, "skipped": false }, { "rating": 2, "skipped": false },
+          { "rating": 2, "skipped": false }, { "rating": 1, "skipped": false }, { "rating": 2, "skipped": false }, { "rating": 3, "skipped": false }
+        ],
+        "avg": 2.0
+      },
+      {
+        "ticker": "AMZN",
+        "cells": [
+          { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": null, "skipped": true }, { "rating": 4, "skipped": false },
+          { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 3, "skipped": false },
+          { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }, { "rating": 4, "skipped": false }
+        ],
+        "avg": 3.7
+      }
+    ]
+  },
+  "holdings": [
+    { "ticker": "NVDA",  "qty": 42, "avg_cost": 418.20, "last_price": 441.86, "market_value_usd": 18558.0, "day_pnl_usd": 148.20, "total_pnl_usd": 993.72, "weight_pct": 20.8, "rating": 5, "rating_label": "BUY"  },
+    { "ticker": "MSFT",  "qty": 38, "avg_cost": 410.05, "last_price": 412.40, "market_value_usd": 15671.0, "day_pnl_usd":  38.00, "total_pnl_usd":  89.30, "weight_pct": 17.6, "rating": 4, "rating_label": "BUY"  },
+    { "ticker": "AMZN",  "qty": 62, "avg_cost": 202.71, "last_price": 204.10, "market_value_usd": 12654.0, "day_pnl_usd":  62.00, "total_pnl_usd":  86.18, "weight_pct": 14.2, "rating": 4, "rating_label": "BUY"  },
+    { "ticker": "AAPL",  "qty": 55, "avg_cost": 189.40, "last_price": 191.22, "market_value_usd": 10517.0, "day_pnl_usd":  11.00, "total_pnl_usd": 100.10, "weight_pct": 11.8, "rating": 4, "rating_label": "BUY"  },
+    { "ticker": "TSLA",  "qty": 14, "avg_cost": 258.10, "last_price": 255.18, "market_value_usd":  3573.0, "day_pnl_usd": -41.04, "total_pnl_usd": -40.88, "weight_pct":  4.0, "rating": 3, "rating_label": "HOLD" },
+    { "ticker": "GOOGL", "qty":  0, "avg_cost": null,   "last_price": 172.40, "market_value_usd":     0.0, "day_pnl_usd": null,   "total_pnl_usd": null,   "weight_pct":  0.0, "rating": 3, "rating_label": "HOLD" }
+  ],
+  "orders": [
+    { "when": "15:30:09", "kind": "BUY",  "ticker": "NVDA",  "qty": 6, "price": 441.86, "reason": "rating 5 · acted" },
+    { "when": "15:30:11", "kind": "BUY",  "ticker": "MSFT",  "qty": 4, "price": 412.40, "reason": "rating 4 · acted" },
+    { "when": "15:30:13", "kind": "BUY",  "ticker": "AMZN",  "qty": 8, "price": 204.10, "reason": "rating 4 · acted" },
+    { "when": "15:30:15", "kind": "BUY",  "ticker": "AAPL",  "qty": 4, "price": 191.22, "reason": "rating 4 · acted" },
+    { "when": "15:30:17", "kind": "SKIP", "ticker": "TSLA",  "qty": 3, "price": null,   "reason": "cash floor · < $5k reserve" },
+    { "when": "15:30:19", "kind": "SKIP", "ticker": "GOOGL", "qty": 3, "price": null,   "reason": "cash floor" }
+  ],
+  "skip_taxonomy": {
+    "window_days": 7,
+    "total_signals": 84,
+    "total_skips": 23,
+    "buckets": [
+      { "label": "cash floor",   "pct": 61.0 },
+      { "label": "position cap", "pct": 22.0 },
+      { "label": "spread guard", "pct": 13.0 },
+      { "label": "other",        "pct":  4.0 }
+    ]
+  },
+  "cost_rollup": {
+    "today_usd": 1.84,
+    "today_tokens": 64210,
+    "avg_7d_usd": 1.71,
+    "cum_30d_usd": 48.27,
+    "cum_inception_usd": 24.39,
+    "top_model": "gpt-4o-mini",
+    "top_model_share_pct": 71.0
+  },
+  "ops": {
+    "checks": [
+      { "label": "FastAPI",        "value": "up · 0.21s p50",     "status": "ok"      },
+      { "label": "Alpaca paper",   "value": "connected",          "status": "ok"      },
+      { "label": "Memory log",     "value": "fresh · 26 May 15:30","status": "ok"     },
+      { "label": "Safety guards",  "value": "all green",          "status": "ok"      },
+      { "label": "Scheduled job",  "value": "cron · APScheduler", "status": "neutral" },
+      { "label": "Artifact age",   "value": "4m 12s",             "status": "neutral" }
+    ]
+  }
+}

@@ -1,6 +1,11 @@
+import json
+import logging
 import os
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
@@ -8,6 +13,83 @@ from .api_key_env import get_api_key_env
 from .base_client import BaseLLMClient, normalize_content
 from .capabilities import get_capabilities
 from .validators import validate_model
+
+logger = logging.getLogger(__name__)
+
+# Per-1k-token pricing for the models this bot actually invokes. Unknown
+# models fall through to cost_usd=null — the dashboard cost rollup ignores
+# nulls without blowing up. Edit this table when a new model joins the rotation.
+_PRICING_USD_PER_1K = {
+    # OpenAI (input, output) — set with current published rates; cheap to keep current.
+    "gpt-5.4":           (0.0050, 0.0150),
+    "gpt-5.4-mini":      (0.0003, 0.0012),
+    "gpt-4o":            (0.0050, 0.0150),
+    "gpt-4o-mini":       (0.00015, 0.0006),
+    "gpt-4.1":           (0.0030, 0.0120),
+    "gpt-4.1-mini":      (0.0008, 0.0032),
+}
+
+_USAGE_LOG_ENV = "TRADINGAGENTS_USAGE_LOG_PATH"
+_RUN_ID_ENV = "TRADINGAGENTS_RUN_ID"
+_DEFAULT_USAGE_PATH = "state/llm_usage.jsonl"
+
+
+def _price(model: str, prompt_tokens: int, completion_tokens: int) -> Optional[float]:
+    rate = _PRICING_USD_PER_1K.get(model)
+    if not rate:
+        return None
+    p_in, p_out = rate
+    return round((prompt_tokens / 1000) * p_in + (completion_tokens / 1000) * p_out, 6)
+
+
+class _UsageRecorder(BaseCallbackHandler):
+    """Append per-call OpenAI usage to ``state/llm_usage.jsonl``.
+
+    Reads ``TRADINGAGENTS_RUN_ID`` at call time so runs can attribute their
+    cost without re-instantiating the client. Failures (disk full,
+    serialisation oddities, missing usage block) are logged but never
+    raised — a billing-telemetry hiccup must not break a trading run.
+    """
+
+    def __init__(self, model: str):
+        self._model = model
+
+    def on_llm_end(self, response, **_kwargs) -> None:
+        try:
+            usage = self._extract_usage(response)
+            if usage is None:
+                return
+            prompt_tokens, completion_tokens = usage
+            row = {
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "run_id": os.environ.get(_RUN_ID_ENV),
+                "model": self._model,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "cost_usd": _price(self._model, prompt_tokens, completion_tokens),
+            }
+            path = Path(os.environ.get(_USAGE_LOG_ENV, _DEFAULT_USAGE_PATH))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
+        except Exception as exc:
+            logger.debug("usage recorder failed: %s", exc)
+
+    @staticmethod
+    def _extract_usage(response) -> Optional[tuple[int, int]]:
+        llm_output = getattr(response, "llm_output", None) or {}
+        usage = llm_output.get("token_usage") or llm_output.get("usage") or {}
+        if not usage:
+            # Fall back to per-generation usage_metadata (langchain >=0.2).
+            for generations in getattr(response, "generations", []) or []:
+                for gen in generations:
+                    meta = getattr(gen.message, "usage_metadata", None) if hasattr(gen, "message") else None
+                    if meta:
+                        return int(meta.get("input_tokens", 0)), int(meta.get("output_tokens", 0))
+            return None
+        prompt = usage.get("prompt_tokens") or usage.get("input_tokens") or 0
+        completion = usage.get("completion_tokens") or usage.get("output_tokens") or 0
+        return int(prompt), int(completion)
 
 
 class NormalizedChatOpenAI(ChatOpenAI):
@@ -225,6 +307,12 @@ class OpenAIClient(BaseLLMClient):
         # all model families. Third-party providers use Chat Completions.
         if self.provider == "openai":
             llm_kwargs["use_responses_api"] = True
+
+        # Per-call usage → state/llm_usage.jsonl for the dashboard's cost
+        # rollup. Stacks with any user-supplied callbacks rather than
+        # replacing them.
+        existing_callbacks = llm_kwargs.get("callbacks") or []
+        llm_kwargs["callbacks"] = list(existing_callbacks) + [_UsageRecorder(self.model)]
 
         # Provider-specific quirks live in their own subclasses so the
         # base NormalizedChatOpenAI stays free of provider branches.

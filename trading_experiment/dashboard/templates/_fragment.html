@@ -1,0 +1,155 @@
+{# Inner body for the dashboard. /dashboard returns the full page;
+   /dashboard/fragment returns just this. #}
+
+{% if not artifact %}
+
+  <div class="no-artifact">
+    <b>No dashboard artifact yet.</b>
+    The first run will write <code>state/dashboard/latest.json</code>.<br>
+    Next run: {{ next_run_hint or "15:30 ET" }}.
+  </div>
+
+{% else %}
+
+  {# App head — service health, last/next run #}
+  <div class="app-head">
+    <div class="app-id">
+      <span class="mark">TA</span>
+      <h1>Trading Agent</h1>
+      <span class="sub">· paper · Alpaca · {{ (artifact.signal_grid.rows|length) or (holdings|length) }}-ticker watchlist</span>
+    </div>
+    <div class="meta">
+      {% if artifact.run_meta.service_healthy %}
+        <span class="pulse"><span class="dot"></span> service healthy</span>
+      {% else %}
+        <span class="pulse bad"><span class="dot"></span> service down</span>
+      {% endif %}
+      <span>last run <b>{{ artifact.run_meta.last_run_at | fmt_run_ts or "—" }}</b></span>
+      <span>next run <b>{{ artifact.run_meta.next_run_at | fmt_next_run or "—" }}</b></span>
+      <span id="refresh-fail" class="refresh-fail"></span>
+    </div>
+  </div>
+
+  {% include "_alerts.html" %}
+  {% include "_scorecard.html" %}
+
+  <div class="body-grid">
+    <div class="card">
+      <div class="card-head">
+        <h3>Narrative — what changed today</h3>
+        <span class="meta">
+          {% if artifact.narrative.text and artifact.narrative.generated_at %}
+            generated {{ artifact.narrative.generated_at | fmt_run_ts }}
+            {% if artifact.narrative.model %} · {{ artifact.narrative.model }}{% endif %}
+            {% if artifact.narrative.cost_usd is not none %} · ${{ "%.3f" | format(artifact.narrative.cost_usd) }}{% endif %}
+          {% else %}
+            — no narrative this run —
+          {% endif %}
+        </span>
+      </div>
+      <div class="card-body">{% include "_narrative.html" %}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Highlights</h3>
+        <span class="meta">{{ highlights_meta }}</span>
+      </div>
+      <div class="card-body" style="padding-top: 6px; padding-bottom: 6px;">
+        {% include "_highlights.html" %}
+      </div>
+    </div>
+  </div>
+
+  {% include "_equity_curve.html" %}
+  {% include "_signal_heatmap.html" %}
+
+  <div class="body-grid">
+    <div class="card">
+      <div class="card-head">
+        <h3>Holdings</h3>
+        <span class="meta">marked at last close · paper</span>
+      </div>
+      {% include "_holdings.html" %}
+    </div>
+
+    <div class="col-stack">
+      <div class="card">
+        <div class="card-head">
+          <h3>Skip reasons · trailing {{ artifact.skip_taxonomy.window_days }}d</h3>
+          <span class="meta">
+            {{ artifact.skip_taxonomy.total_skips }} skips of
+            {{ artifact.skip_taxonomy.total_signals }} signals
+            {% if artifact.skip_taxonomy.total_signals %}
+              · {{ ((artifact.skip_taxonomy.total_skips / artifact.skip_taxonomy.total_signals) * 100) | round(0, "common") | int }}%
+            {% endif %}
+          </span>
+        </div>
+        <div class="card-body">
+          {% set bucket_palette = [
+            "oklch(48% 0.13 245)",
+            "oklch(60% 0.13 70)",
+            "oklch(56% 0.06 70)",
+            "oklch(72% 0.008 70)"
+          ] %}
+          <div class="stack-bar">
+            {% for b in artifact.skip_taxonomy.buckets %}
+              <span style="width: {{ b.pct }}%; background: {{ bucket_palette[loop.index0 % 4] }}"></span>
+            {% endfor %}
+          </div>
+          <div class="stack-legend">
+            {% for b in artifact.skip_taxonomy.buckets %}
+              <div class="row">
+                <span class="lbl"><span class="sw" style="background: {{ bucket_palette[loop.index0 % 4] }}"></span>{{ b.label }}</span>
+                <span>{{ b.pct | round(0, "common") | int }}%</span>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>LLM cost rollup</h3>
+          <span class="meta">from state/llm_usage.jsonl</span>
+        </div>
+        <div class="card-body">
+          <div class="stat-row">
+            <span class="k">Today</span>
+            <span class="v">${{ "%.2f" | format(artifact.cost_rollup.today_usd) }}
+              {% if artifact.cost_rollup.today_tokens %}
+                <span class="muted">· {{ "{:,}".format(artifact.cost_rollup.today_tokens) }} tok</span>
+              {% endif %}
+            </span>
+          </div>
+          <div class="stat-row">
+            <span class="k">7-day avg</span>
+            <span class="v">${{ "%.2f" | format(artifact.cost_rollup.avg_7d_usd) }}</span>
+          </div>
+          <div class="stat-row">
+            <span class="k">30-day cum</span>
+            <span class="v">${{ "%.2f" | format(artifact.cost_rollup.cum_30d_usd) }}</span>
+          </div>
+          <div class="stat-row">
+            <span class="k">Since inception</span>
+            <span class="v">${{ "%.2f" | format(artifact.cost_rollup.cum_inception_usd) }}</span>
+          </div>
+          {% if artifact.cost_rollup.top_model %}
+            <div class="stat-row">
+              <span class="k">Top model</span>
+              <span class="v">{{ artifact.cost_rollup.top_model }}
+                {% if artifact.cost_rollup.top_model_share_pct is not none %}
+                  · {{ artifact.cost_rollup.top_model_share_pct | round(0, "common") | int }}%
+                {% endif %}
+              </span>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% include "_orders.html" %}
+  {% include "_ops.html" %}
+
+{% endif %}

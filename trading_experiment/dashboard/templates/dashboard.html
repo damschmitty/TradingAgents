@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Trading Agent — Dashboard</title>
+  <meta name="viewport" content="width=1280">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@1,400&display=swap">
+  <link rel="stylesheet" href="{{ static_url }}/dashboard.css?v={{ asset_version }}">
+  <script src="{{ static_url }}/htmx.min.js?v={{ asset_version }}" defer></script>
+  <script src="{{ static_url }}/chart.umd.min.js?v={{ asset_version }}" defer></script>
+  <script src="{{ static_url }}/dashboard.js?v={{ asset_version }}" defer></script>
+</head>
+<body>
+  <div id="dash-root"
+       class="dash"
+       hx-get="{{ fragment_url }}"
+       hx-trigger="every 60s"
+       hx-swap="innerHTML">
+    {% include "_fragment.html" %}
+  </div>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{% if artifact.highlights %}
+  <ul class="highlights">
+    {% for h in artifact.highlights %}
+      <li>
+        <span class="tag">{{ h.tag }}</span>
+        <span><b>{{ h.headline }}</b>{% if h.body %} {{ h.body }}{% endif %}</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <div class="highlights-empty">Nothing notable today.</div>
+{% endif %}

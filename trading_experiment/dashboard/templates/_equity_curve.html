@@ -1,0 +1,58 @@
+{% set eq = artifact.equity_curve %}
+<div class="card section">
+  <div class="card-head">
+    <h3>Equity curve — inception to date ({{ eq.points|length }} session{% if eq.points|length != 1 %}s{% endif %})</h3>
+    <span class="meta">benchmarks via yfinance · daily close</span>
+  </div>
+
+  {% if eq.points|length < 2 %}
+    <div class="empty-curve">
+      Equity curve needs ≥ 2 sessions to render.
+      <span class="small">Next bar: {{ artifact.run_meta.next_run_at | fmt_next_run or "—" }}.</span>
+    </div>
+  {% else %}
+    <div class="equity-wrap">
+      <div class="equity-legend">
+        <span class="legend-item"><span class="legend-swatch"></span> Portfolio</span>
+        {% if eq.benchmark_available %}
+          <span class="legend-item"><span class="legend-swatch spy"></span> SPY benchmark</span>
+        {% endif %}
+        <span class="legend-item"><span class="legend-swatch eqw"></span> Equal-weight buy-and-hold</span>
+      </div>
+      <div class="equity-canvas-wrap">
+        <canvas id="equity-canvas"></canvas>
+      </div>
+      <script type="application/json" id="equity-data">{{ equity_json | safe }}</script>
+    </div>
+    {% if not eq.benchmark_available %}
+      <div class="no-benchmark-note">
+        SPY benchmark unavailable — yfinance fetch failed. Portfolio line still rendered.
+      </div>
+    {% endif %}
+    <div class="equity-stats">
+      <div class="cell">
+        <div class="l">Best session</div>
+        <div class="v {% if eq.stats.best_session_pct and eq.stats.best_session_pct >= 0 %}pos{% endif %}">
+          {{ eq.stats.best_session_pct | signed_pct(2) }}
+          {% if eq.stats.best_session_date %}<span class="when">{{ eq.stats.best_session_date | short_date }}</span>{% endif %}
+        </div>
+      </div>
+      <div class="cell">
+        <div class="l">Worst session</div>
+        <div class="v {% if eq.stats.worst_session_pct and eq.stats.worst_session_pct < 0 %}neg{% endif %}">
+          {{ eq.stats.worst_session_pct | signed_pct(2) }}
+          {% if eq.stats.worst_session_date %}<span class="when">{{ eq.stats.worst_session_date | short_date }}</span>{% endif %}
+        </div>
+      </div>
+      <div class="cell">
+        <div class="l">Max drawdown</div>
+        <div class="v neg">
+          {{ eq.stats.max_drawdown_pct | signed_pct(2) }}
+          {% if eq.stats.drawdown_peak_date and eq.stats.drawdown_trough_date %}
+            <span class="when">peak {{ eq.stats.drawdown_peak_date | short_date }} → trough {{ eq.stats.drawdown_trough_date | short_date }}</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</div>

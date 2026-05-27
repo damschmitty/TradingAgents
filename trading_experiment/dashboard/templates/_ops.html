@@ -1,0 +1,14 @@
+<div class="ops-block">
+  <div class="card-head bare">
+    <h3>Operations</h3>
+    <span class="meta">from /status · safety_state.json · last {{ artifact.scorecard.runs_consecutive_total }} runs</span>
+  </div>
+  <div class="ops">
+    {% for c in artifact.ops.checks %}
+      <div class="cell">
+        <span class="l">{{ c.label }}</span>
+        <span class="v"><span class="{{ c.status }}">●</span> {{ c.value }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</div>

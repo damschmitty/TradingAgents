@@ -1,0 +1,12 @@
+{% if artifact.alerts %}
+  <div class="ribbon-stack">
+    {% for a in artifact.alerts %}
+      <div class="ribbon{% if a.severity == 'error' %} error{% endif %}">
+        <span class="tag">{{ a.tag }}</span>
+        <span class="msg">
+          <b>{{ a.message }}</b>{% if a.detail %} {{ a.detail }}{% endif %}
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}

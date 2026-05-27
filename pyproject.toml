@@ -32,14 +32,25 @@ dependencies = [
     "yfinance>=0.2.63",
 ]
 
+[project.optional-dependencies]
+# Web dashboard at /dashboard — see trading_experiment/dashboard. Opt-in so
+# headless users of the framework don't pull FastAPI just for the LLM bits.
+dashboard = [
+    "fastapi>=0.110",
+    "jinja2>=3.1",
+    "uvicorn>=0.30",
+    "pydantic>=2",
+]
+
 [project.scripts]
 tradingagents = "cli.main:app"
 
 [tool.setuptools.packages.find]
-include = ["tradingagents*", "cli*"]
+include = ["tradingagents*", "cli*", "trading_experiment*"]
 
 [tool.setuptools.package-data]
 cli = ["static/*"]
+"trading_experiment.dashboard" = ["templates/*.html", "static/*", "fixtures/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,8 @@
+{% if artifact.narrative.text %}
+  <p class="narrative">{{ artifact.narrative.text | render_accents | safe }}</p>
+{% else %}
+  <div class="narrative-unavailable">
+    Narrative unavailable for this run.
+    <span class="small">LLM call failed — rerun aggregator to retry.</span>
+  </div>
+{% endif %}
