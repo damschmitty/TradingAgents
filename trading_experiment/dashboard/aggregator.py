@@ -200,17 +200,21 @@ def _signal_grid(entries: list[dict], tickers: list[str], sessions: int) -> Sign
     all_dates: set[str] = set()
     for e in entries:
         t = e.get("ticker")
-        d = e.get("trade_date")
+        # TradingMemoryLog._parse_entry stores the date under "date".
+        d = e.get("date") or e.get("trade_date")
         if not t or not d:
             continue
         all_dates.add(d)
         if e.get("skipped") or e.get("rating") in (None, "", "SKIPPED"):
             skipped.add((t, d))
             continue
-        try:
-            by_pair[(t, d)] = int(e["rating"])
-        except (TypeError, ValueError):
+        # Rating in the log is one of the 5-tier strings (Buy / Overweight /
+        # Hold / Underweight / Sell) per tradingagents.agents.utils.rating;
+        # the heatmap palette runs h-5 (most bullish) → h-1 (most bearish).
+        r = _rating_str_to_int(e["rating"])
+        if r is None:
             continue
+        by_pair[(t, d)] = r
 
     dates = sorted(all_dates)[-sessions:]
     rows: list[SignalRow] = []
@@ -584,27 +588,50 @@ def _holdings_from_last_run(last_run: dict, memory_entries: list[dict], status_s
 
 
 def _latest_rating_by_ticker(entries: list[dict]) -> dict[str, int]:
-    out: dict[str, int] = {}
+    """Most-recent integer rating per ticker, keyed by date from the memory log."""
+    out: dict[str, tuple[str, int]] = {}
     for e in entries:
         t = e.get("ticker")
-        try:
-            r = int(e.get("rating"))
-        except (TypeError, ValueError):
+        if not t:
             continue
-        d = e.get("trade_date") or ""
+        r = _rating_str_to_int(e.get("rating"))
+        if r is None:
+            continue
+        d = e.get("date") or e.get("trade_date") or ""
         prev = out.get(t)
         if prev is None or d > prev[0]:
-            out[t] = (d, r)  # type: ignore[assignment]
-    return {t: v[1] for t, v in out.items()}  # type: ignore[index]
+            out[t] = (d, r)
+    return {t: v[1] for t, v in out.items()}
 
 
 _RATING_LABELS = {5: "BUY", 4: "BUY", 3: "HOLD", 2: "REDUCE", 1: "AVOID"}
+
+_RATING_STR_TO_INT = {
+    "buy":         5,
+    "overweight":  4,
+    "hold":        3,
+    "underweight": 2,
+    "sell":        1,
+}
 
 
 def _rating_label(rating: Optional[int]) -> Optional[str]:
     if rating is None:
         return None
     return _RATING_LABELS.get(rating)
+
+
+def _rating_str_to_int(rating: Any) -> Optional[int]:
+    """Map a 5-tier rating string from the memory log to 1..5.
+
+    Accepts a string ('Buy', 'Overweight', etc., case-insensitive) or an int
+    that's already 1..5. Anything else returns None.
+    """
+    if isinstance(rating, int) and 1 <= rating <= 5:
+        return rating
+    if isinstance(rating, str):
+        return _RATING_STR_TO_INT.get(rating.strip().lower())
+    return None
 
 
 def _orders_today_from_last_run(last_run: dict, orders_raw: list[dict], now: datetime) -> list[Order]:
