@@ -16,6 +16,8 @@ _ENV_OVERRIDES = {
     "TRADINGAGENTS_MAX_DEBATE_ROUNDS":    "max_debate_rounds",
     "TRADINGAGENTS_MAX_RISK_ROUNDS":      "max_risk_discuss_rounds",
     "TRADINGAGENTS_CHECKPOINT_ENABLED":   "checkpoint_enabled",
+    "TRADINGAGENTS_REQUEST_TIMEOUT":      "request_timeout",
+    "TRADINGAGENTS_MAX_RETRIES":          "max_retries",
 }
 
 
@@ -73,6 +75,16 @@ DEFAULT_CONFIG = _apply_env_overrides({
     "max_debate_rounds": 1,
     "max_risk_discuss_rounds": 1,
     "max_recur_limit": 100,
+    # Per-call LLM request timeout (seconds). OpenAI's SDK defaults to read=600
+    # which is too generous when the agent pipeline issues ~25 calls per ticker:
+    # a single tail-latency spike then stalls the whole run for up to 10 min,
+    # silently (loguru only logs at node boundaries, not mid-call). 90s caps
+    # the tail without truncating heavy analyst prompts.
+    "request_timeout": 90,
+    # SDK-level retries on transient failures. Default is 2 with exponential
+    # backoff — combined with a 600s timeout that's potentially 30+ min per
+    # call. Keep one retry for hiccups, no more.
+    "max_retries": 1,
     # News / data fetching parameters
     # Increase for longer lookback strategies or to broaden macro coverage;
     # decrease to reduce token usage in agent prompts.

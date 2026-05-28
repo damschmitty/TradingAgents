@@ -134,8 +134,21 @@ class TradingAgentsGraph:
 
     def _get_provider_kwargs(self) -> Dict[str, Any]:
         """Get provider-specific kwargs for LLM client creation."""
-        kwargs = {}
+        kwargs: Dict[str, Any] = {}
         provider = self.config.get("llm_provider", "").lower()
+
+        # Provider-agnostic transport caps. All client subclasses pass
+        # ``timeout`` and ``max_retries`` through to their underlying SDK
+        # (see _PASSTHROUGH_KWARGS in each *_client.py). Setting these
+        # prevents a single tail-latency LLM call from stalling the whole
+        # daily run — the SDK's default 600s read timeout combined with
+        # ~25 calls per ticker means unbounded hangs are otherwise possible.
+        request_timeout = self.config.get("request_timeout")
+        if request_timeout is not None:
+            kwargs["timeout"] = request_timeout
+        max_retries = self.config.get("max_retries")
+        if max_retries is not None:
+            kwargs["max_retries"] = max_retries
 
         if provider == "google":
             thinking_level = self.config.get("google_thinking_level")
