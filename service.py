@@ -20,7 +20,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
+import signal
+import subprocess
 import uuid
+from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, status
@@ -28,6 +32,8 @@ from loguru import logger
 
 from experiment_config import (
     LAST_RUN_FILE,
+    SAFETY_STATE_FILE,
+    STATE_DIR,
     TRADING_MODE,
     TRADING_SERVICE_TOKEN,
     paper_only_check,
@@ -41,8 +47,67 @@ if not TRADING_SERVICE_TOKEN or len(TRADING_SERVICE_TOKEN) < 16:
         "TRADING_SERVICE_TOKEN missing or too short (need ≥16 chars). Check .env."
     )
 
-app = FastAPI(title="trading-experiment service", docs_url=None, redoc_url=None)
 RUN_LOCK = asyncio.Lock()
+
+# Graceful-shutdown signal — set by OS signal handlers registered in lifespan.
+_shutdown = asyncio.Event()
+
+# git SHA captured ONCE at import; "unknown" on any failure. Used by /healthz so
+# operators can confirm the live worker is running the deployed code.
+try:
+    _GIT_SHA = subprocess.run(
+        ["git", "-C", os.path.dirname(os.path.abspath(__file__)), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    ).stdout.strip() or "unknown"
+except Exception:
+    _GIT_SHA = "unknown"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Startup: register graceful-shutdown signal handlers + reconcile-on-boot.
+    Shutdown: best-effort drain of any in-flight run before the loop exits so
+    NSSM sees a clean stop instead of killing a mid-trade worker."""
+    loop = asyncio.get_running_loop()
+    for _sig_name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        _sig = getattr(signal, _sig_name, None)
+        if _sig is None:
+            continue
+        try:
+            loop.add_signal_handler(_sig, _shutdown.set)
+        except (NotImplementedError, ValueError):
+            # add_signal_handler is unsupported on Windows event loops / off-thread.
+            pass
+
+    # Reconcile-on-boot: a restart immediately heals the order journal so a filled
+    # order from a prior (crashed/restarted) run isn't left dangling. Fully guarded
+    # and run off-thread so a slow/broken Alpaca never blocks service startup.
+    try:
+        from safety import order_journal
+        from broker.alpaca_executor import AlpacaExecutor
+
+        await asyncio.to_thread(order_journal.reconcile, AlpacaExecutor())
+    except Exception:
+        logger.exception("reconcile-on-boot failed (non-fatal)")
+
+    yield
+
+    # Best-effort drain on shutdown.
+    try:
+        await asyncio.wait_for(RUN_LOCK.acquire(), timeout=10)
+        RUN_LOCK.release()
+    except (asyncio.TimeoutError, TimeoutError):
+        logger.warning("shutdown drain: run still in progress after 10s; exiting anyway")
+
+
+app = FastAPI(
+    title="trading-experiment service",
+    docs_url=None,
+    redoc_url=None,
+    lifespan=lifespan,
+)
 
 # Monitoring dashboard at /dashboard. Unauthenticated by intention — service
 # binds 127.0.0.1 only (see uvicorn startup), so localhost-only access is the
@@ -60,11 +125,46 @@ def _auth(x_token: Optional[str]) -> None:
         raise HTTPException(status_code=401, detail="bad token")
 
 
-# ── /healthz — liveness ─────────────────────────────────────────────
+# ── /healthz — liveness + business probe ────────────────────────────
 @app.get("/healthz")
 async def healthz() -> dict:
-    """Liveness probe. No auth so DeerFlow skill can probe before /run."""
-    return {"ok": True, "mode": TRADING_MODE}
+    """Liveness + business probe. No auth so DeerFlow skill can probe before /run.
+
+    Every read below is independently wrapped so a single broken state file can
+    never turn /healthz into a 500 — the probe must stay green-or-degraded, never
+    error, so the supervisor can always reach it.
+    """
+    out: dict = {"ok": True, "mode": TRADING_MODE, "git_sha": _GIT_SHA}
+
+    try:
+        import runner
+
+        out["runner_module_mtime"] = os.path.getmtime(runner.__file__)
+    except Exception as e:
+        out["runner_module_mtime_error"] = str(e)[:200]
+
+    try:
+        if LAST_RUN_FILE.exists():
+            _lr = json.loads(LAST_RUN_FILE.read_text(encoding="utf-8"))
+            out["last_run_status"] = _lr.get("status")
+            out["last_run_finished_at"] = _lr.get("finished_at")
+    except Exception as e:
+        out["last_run_error"] = str(e)[:200]
+
+    try:
+        if SAFETY_STATE_FILE.exists():
+            _ss = json.loads(SAFETY_STATE_FILE.read_text(encoding="utf-8"))
+            out["breaker_halted"] = _ss.get("halted")
+            out["breaker_reason"] = _ss.get("halt_reason")
+    except Exception as e:
+        out["breaker_error"] = str(e)[:200]
+
+    try:
+        out["disk_free_gb"] = shutil.disk_usage(STATE_DIR).free // 1024**3
+    except Exception as e:
+        out["disk_free_error"] = str(e)[:200]
+
+    return out
 
 
 # ── /run — trigger daily run (single-flight) ────────────────────────
@@ -81,16 +181,27 @@ async def run(
     submit when the market is closed.
     """
     _auth(x_token)
-    if RUN_LOCK.locked():
-        raise HTTPException(status_code=409, detail="another run is in progress")
     run_id = uuid.uuid4().hex[:8]
-    async with RUN_LOCK:
+    try:
+        await asyncio.wait_for(RUN_LOCK.acquire(), timeout=300)
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=409, detail="another run held the lock >5min; aborted"
+        )
+    try:
         from runner import run_daily
-        try:
-            return await asyncio.to_thread(run_daily, run_id, ignore_window=ignore_window)
-        except Exception as e:
-            logger.exception("run_daily crashed (run_id={})", run_id)
-            raise HTTPException(status_code=500, detail=f"run failed: {e}")
+
+        result = await asyncio.to_thread(run_daily, run_id, ignore_window=ignore_window)
+        if result.get("status") in {"FAILED", "HALTED", "DEGRADED", "INFRA_ERROR"}:
+            raise HTTPException(status_code=503, detail=result)
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("run_daily crashed (run_id={})", run_id)
+        raise HTTPException(status_code=500, detail=f"run failed: {e}")
+    finally:
+        RUN_LOCK.release()
 
 
 # ── /status — Alpaca account + last_run snapshot ────────────────────

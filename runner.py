@@ -22,10 +22,13 @@ from pathlib import Path
 from loguru import logger
 
 from experiment_config import (
+    ERROR_ACTIONS,
+    EXECUTED_ACTIONS,
     LAST_RUN_FILE,
     LOGS_DIR,
     TRADING_MODE,
     WATCHLIST,
+    compute_run_status,
     et_now,
     et_today,
     paper_only_check,
@@ -127,6 +130,30 @@ def _analyse_ticker(graph, ticker: str, trade_date: str) -> dict:
     }
 
 
+# ── Infra-error recorder ─────────────────────────────────────────────
+def _record_infra_error(run_id: str, trade_date: str, started_at: str, exc: Exception) -> None:
+    """Persist an INFRA_ERROR summary + alert before re-raising on a pre-flight
+    Alpaca failure, so an outage still leaves a record on disk."""
+    reason = f"{type(exc).__name__}: {exc}"[:300]
+    summary = {
+        "run_id": run_id,
+        "status": "INFRA_ERROR",
+        "reason": reason,
+        "date": trade_date,
+        "started_at": started_at,
+        "mode": TRADING_MODE,
+    }
+    try:
+        LAST_RUN_FILE.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+    except Exception:
+        logger.exception("failed to persist INFRA_ERROR summary")
+    try:
+        from notify import notify
+        notify("INFRA_ERROR", "Alpaca pre-flight failed", reason)
+    except Exception:
+        logger.exception("notify(INFRA_ERROR) failed")
+
+
 # ── Main entry ───────────────────────────────────────────────────────
 def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict:
     """One pass over WATCHLIST. Called by FastAPI / cron / dry-run.
@@ -167,7 +194,11 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
         logger.warning("reconciled {} pending order(s) from prior run", len(reconciled))
 
     breaker = CircuitBreaker(executor)
-    start_value = executor.get_account_value()
+    try:
+        start_value = executor.get_account_value()
+    except Exception as e:
+        _record_infra_error(run_id, trade_date, started_at, e)
+        raise
     logger.info("Account start value: ${:,.2f}", start_value)
 
     if not breaker.check(start_value):
@@ -175,11 +206,17 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
             "run_id": run_id, "status": "HALTED",
             "reason": "circuit_breaker_already_tripped",
             "halt_reason": breaker.halt_reason(),
+            "close_failed": breaker.state.get("close_failed", False),
+            "close_error": breaker.state.get("close_error"),
             "date": trade_date, "mode": TRADING_MODE,
         }
 
     # ── Market open + calendar check ────────────────────────────────
-    market = executor.market_state()
+    try:
+        market = executor.market_state()
+    except Exception as e:
+        _record_infra_error(run_id, trade_date, started_at, e)
+        raise
     if not market["trading_today"]:
         logger.info("Market not trading today (holiday) — skip.")
         return {
@@ -200,10 +237,19 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
 
     # ── Per-ticker ──────────────────────────────────────────────────
     decisions: list[dict] = []
+    # Running notional of BUYs minus SELLs already placed this run, so each
+    # execute_signal call can enforce MAX_TOTAL_EXPOSURE_PCT against the
+    # exposure the prior tickers in this same pass already committed to.
+    pending_notional_delta = 0.0
     for ticker in WATCHLIST:
         if not breaker.check(start_value):
             logger.critical("Mid-run circuit breaker tripped — stopping.")
-            decisions.append({"ticker": ticker, "action": "ABORTED_BREAKER"})
+            decisions.append({
+                "ticker": ticker,
+                "action": "ABORTED_BREAKER",
+                "close_failed": breaker.state.get("close_failed", False),
+                "close_error": breaker.state.get("close_error"),
+            })
             break
 
         # Reset the silent-failure collector before each ticker so the
@@ -233,6 +279,21 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
                 sorted({w["kind"] for w in ticker_warnings}),
             )
 
+        # Data-quality gate: if this ticker's analysis fired enough silent-failure
+        # warnings, the LLM was reasoning over too little real data to trust the
+        # rating — skip executing on it rather than trade a hallucinated signal.
+        if len(ticker_warnings) >= 3:
+            logger.warning(
+                "{}: {} data-quality warning(s) — skipping execution (degraded data)",
+                ticker, len(ticker_warnings),
+            )
+            decisions.append({
+                "ticker": ticker,
+                "action": "SKIP_DATA_DEGRADED",
+                "data_warnings": ticker_warnings,
+            })
+            continue
+
         signal = analysis["signal"]
         logger.info("{}: signal={} (raw={!r})", ticker, signal, analysis["raw_processed_signal"])
 
@@ -243,10 +304,36 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
                 run_id=run_id,
                 reason=analysis["raw_decision"],
                 raw_rating=analysis["raw_processed_signal"],
+                pending_notional_baseline=pending_notional_delta,
             )
         except Exception as e:
             logger.exception("{}: execution failed", ticker)
             result = {"symbol": ticker, "action": "EXECUTION_ERROR", "error": str(e)[:300]}
+
+        # Collect warnings fired during execute_signal and attribute them to THIS
+        # ticker (running before this collection point would leak them onto the
+        # next ticker). Merge with the analysis-phase warnings above.
+        exec_warnings = take_warnings()
+        if exec_warnings:
+            ticker_warnings = ticker_warnings + exec_warnings
+
+        # Maintain the running exposure baseline so the next ticker's
+        # execute_signal sees the notional this BUY/SELL already committed.
+        action = result.get("action")
+        if action in {"BUY", "BUY_ADD"}:
+            if result.get("qty") is not None and result.get("price") is not None:
+                pending_notional_delta += result["qty"] * result["price"]
+            else:
+                pending_notional_delta += (
+                    result.get("target_value", 0.0) - result.get("current_value", 0.0)
+                )
+        elif action in {"SELL", "SELL_TRIM"}:
+            if result.get("qty") is not None and result.get("price") is not None:
+                pending_notional_delta -= result["qty"] * result["price"]
+            else:
+                pending_notional_delta -= (
+                    result.get("target_value", 0.0) - result.get("current_value", 0.0)
+                )
 
         result["ticker"] = ticker
         result["signal"] = signal
@@ -257,7 +344,16 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
         decisions.append(result)
 
     # ── Wrap up ─────────────────────────────────────────────────────
-    end_value = executor.get_account_value()
+    # A post-run Alpaca outage must not discard the decisions we just made.
+    # Fall back to start_value (pnl=0) and mark the run degraded rather than
+    # losing the whole pass.
+    post_run_degraded = False
+    try:
+        end_value = executor.get_account_value()
+    except Exception:
+        logger.exception("post-run get_account_value failed — persisting decisions with degraded marker")
+        end_value = start_value
+        post_run_degraded = True
 
     # Roll up data-quality warnings across all tickers so the dashboard can
     # render a single "today's run had N data issues across M tickers" line
@@ -270,16 +366,29 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
             all_warnings.append(entry)
             warnings_by_kind[w["kind"]] = warnings_by_kind.get(w["kind"], 0) + 1
 
+    # A run is "data-degraded" if more than half the watchlist produced
+    # data-quality warnings (or a post-run Alpaca read failed, above).
+    degraded_data = post_run_degraded or (
+        (sum(1 for d in decisions if d.get("data_warnings")) / max(len(WATCHLIST), 1)) > 0.5
+    )
+
+    error_count = sum(1 for d in decisions if d.get("action") in ERROR_ACTIONS)
+    executed_count = sum(1 for d in decisions if d.get("action") in EXECUTED_ACTIONS)
+    status = compute_run_status(decisions, degraded_data=degraded_data)
+    pnl = round(end_value - start_value, 2)
+
     summary = {
         "run_id": run_id,
-        "status": "OK",
+        "status": status,
         "date": trade_date,
         "started_at": started_at,
         "finished_at": et_now().isoformat(),
         "mode": TRADING_MODE,
         "start_value": round(start_value, 2),
         "end_value": round(end_value, 2),
-        "pnl": round(end_value - start_value, 2),
+        "pnl": pnl,
+        "error_count": error_count,
+        "executed_count": executed_count,
         "reconciled_pending": reconciled,
         "decisions": decisions,
         "data_warnings": all_warnings,
@@ -297,6 +406,23 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
         )
 
     LAST_RUN_FILE.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+
+    # One tab-separated line per run for at-a-glance operator triage:
+    #   Get-Content logs/run_summary.log -Tail 10
+    try:
+        line = "\t".join(str(x) for x in (
+            summary["finished_at"],
+            run_id,
+            status,
+            f"{error_count}/{len(decisions)}",
+            executed_count,
+            pnl,
+            len(all_warnings),
+        )) + "\n"
+        with (LOGS_DIR / "run_summary.log").open("a", encoding="utf-8") as fh:
+            fh.write(line)
+    except Exception:
+        logger.exception("run_summary.log append failed (non-fatal)")
 
     # Status snapshot for the dashboard — written once per run so /dashboard
     # can read holdings + cash without calling Alpaca on every request.
@@ -337,6 +463,17 @@ def run_daily(run_id: str | None = None, *, ignore_window: bool = False) -> dict
         logger.exception("dashboard aggregator failed (non-fatal)")
 
     logger.info("Run {} complete. PnL: ${:,.2f}", run_id, summary["pnl"])
+
+    # Outbound alert for any non-clean run. notify() never raises and never
+    # carries secrets — only status/counts/pnl.
+    if status in {"FAILED", "DEGRADED", "HALTED"}:
+        from notify import notify
+        notify(
+            status,
+            f"Daily run {status}",
+            f"{error_count}/{len(decisions)} errors, {executed_count} acted, pnl=${pnl:.2f}",
+        )
+
     return summary
 
 

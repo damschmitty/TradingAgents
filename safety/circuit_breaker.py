@@ -17,6 +17,7 @@ import tempfile
 from typing import Optional
 
 from loguru import logger
+from tenacity import retry, stop_after_attempt, wait_exponential
 
 from experiment_config import (
     DAILY_LOSS_LIMIT_PCT,
@@ -109,12 +110,30 @@ class CircuitBreaker:
 
     def _halt(self, reason: str) -> bool:
         logger.critical("⛔ CIRCUIT BREAKER: {}", reason)
+        # Persist halt state FIRST so on-disk state is truthful about exposure
+        # even if the position close below fails.
         self.state["halted"] = True
         self.state["halt_reason"] = reason
+        self.state["close_failed"] = False
+        self.state["close_error"] = None
         _save_atomic(self.state)
-        try:
+
+        @retry(
+            stop=stop_after_attempt(3),
+            wait=wait_exponential(min=1, max=8),
+            reraise=True,
+        )
+        def _close():
             self.executor.client.close_all_positions(cancel_orders=True)
+
+        try:
+            _close()
             logger.critical("All positions closed.")
         except Exception as e:
-            logger.error("Failed to close positions: {}", e)
+            self.state["close_failed"] = True
+            self.state["close_error"] = f"{type(e).__name__}: {e}"[:200]
+            _save_atomic(self.state)
+            logger.critical("HALT: close_all_positions FAILED - capital still exposed: {}", e)
+            from notify import notify
+            notify("CRITICAL", "Halt with positions still open", self.state["close_error"])
         return False

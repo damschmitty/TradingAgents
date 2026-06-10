@@ -370,20 +370,51 @@ def _equity_curve(history_jsonl: Path) -> EquityCurve:
 
 _OK_STATUSES = {"OK", "SKIPPED"}  # SKIPPED includes weekends, holidays, outside-window — not a failure
 
+# Error actions that mean a row is NOT ok even if its status reads OK/SKIPPED.
+# Source of truth is experiment_config.ERROR_ACTIONS (the runner uses the same
+# set in compute_run_status); we import it so the dashboard can't diverge, and
+# fall back to a local copy if experiment_config isn't on the path (e.g. tests
+# without the full stack). Keep the members in lockstep with experiment_config.
+try:
+    from experiment_config import ERROR_ACTIONS  # type: ignore
+except Exception:  # pragma: no cover - import fallback
+    ERROR_ACTIONS = frozenset(
+        {"EXECUTION_ERROR", "ANALYSIS_ERROR", "ABORTED_BREAKER", "ERROR"}
+    )
+
+
+def _row_is_ok(row: dict) -> bool:
+    """A run row counts as ok only if its status is OK/SKIPPED (or blank, for
+    legacy rows) AND it has no decision whose action is an ERROR_ACTION.
+
+    Guards against the P0 #1 lie: a 6/6-errored day could still carry
+    status=OK, which would otherwise inflate runs_consecutive_ok.
+    """
+    status = (row.get("status") or "").upper()
+    if status not in _OK_STATUSES and status != "":
+        return False
+    counts = row.get("decision_counts") or {}
+    if any(counts.get(action) for action in ERROR_ACTIONS):
+        return False
+    decisions = row.get("decisions") or []
+    if any((d.get("action") or "").upper() in ERROR_ACTIONS for d in decisions):
+        return False
+    return True
+
 
 def _run_health(history_rows: list[dict]) -> tuple[int, int]:
     """Consecutive successful runs at the tail, total runs.
 
     last_run.json statuses are uppercase per runner.py: OK | SKIPPED |
-    HALTED | (any failure). We treat OK / SKIPPED as healthy.
+    HALTED | (any failure). We treat OK / SKIPPED as healthy, but a row with
+    any ERROR_ACTION decision is never counted ok (see _row_is_ok).
     """
     if not history_rows:
         return 0, 0
     total = len(history_rows)
     ok = 0
     for r in reversed(history_rows):
-        status = (r.get("status") or "").upper()
-        if status in _OK_STATUSES or status == "":
+        if _row_is_ok(r):
             ok += 1
         else:
             break

@@ -1,4 +1,4 @@
-#Requires -RunAsAdministrator
+﻿#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
     Install TradingAgentService as a Windows Service via NSSM.
@@ -131,10 +131,22 @@ Write-Step "Removing any existing $serviceName"
 $svc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($svc) {
     Write-Host "    stopping + removing existing service"
-    & $nssmPath stop $serviceName confirm 2>$null | Out-Null
-    Start-Sleep -Seconds 2
-    & $nssmPath remove $serviceName confirm | Out-Null
-    Start-Sleep -Seconds 2
+    # nssm writes to stderr when the service is already stopped; under
+    # $ErrorActionPreference='Stop', PS 5.1 turns native stderr into a
+    # terminating NativeCommandError (even with 2>$null). Relax EAP around the
+    # native calls and only issue stop when it is actually running.
+    $eapPrev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($svc.Status -ne 'Stopped') {
+            & $nssmPath stop $serviceName confirm 2>$null | Out-Null
+            Start-Sleep -Seconds 2
+        }
+        & $nssmPath remove $serviceName confirm 2>$null | Out-Null
+        Start-Sleep -Seconds 2
+    } finally {
+        $ErrorActionPreference = $eapPrev
+    }
 } else {
     Write-Host "    no existing $serviceName"
 }
@@ -149,9 +161,11 @@ Write-Step "Configuring $serviceName"
 & $nssmPath set $serviceName AppDirectory $projectRoot | Out-Null
 & $nssmPath set $serviceName Start        'SERVICE_AUTO_START' | Out-Null
 
-# Restart behavior on any exit (clean or crash)
-& $nssmPath set $serviceName AppExit         Default Restart  | Out-Null
-& $nssmPath set $serviceName AppRestartDelay 5000             | Out-Null    # 5s pause before respawn
+# Restart behavior on exit. A clean exit code 0 (e.g. operator-driven graceful
+# stop / SCM stop) means Exit -- do NOT respawn. Any other exit (crash) restarts.
+& $nssmPath set $serviceName AppExit 0       Exit              | Out-Null    # clean exit -> stay stopped
+& $nssmPath set $serviceName AppExit Default  Restart          | Out-Null    # any crash -> respawn
+& $nssmPath set $serviceName AppRestartDelay 10000             | Out-Null    # 10s pause before respawn
 & $nssmPath set $serviceName AppThrottle     10000            | Out-Null    # if process dies <10s after start, throttle
 
 # Logging: append (don't truncate), rotate daily and at 10 MB
@@ -165,36 +179,119 @@ Write-Step "Configuring $serviceName"
 & $nssmPath set $serviceName AppRotateBytes                  10485760       | Out-Null    # 10 MB
 
 # Inject TradingAgents path overrides so state lives in the project, not ~/.tradingagents/
-# (avoids the LocalSystem profile resolution issue entirely).
-# IMPORTANT: pass each VAR=value as a separate argument to nssm. Joining
-# with null bytes (`0) gets truncated by Windows command-line parsing
-# at the first null, silently dropping all but the first var.
-& $nssmPath set $serviceName AppEnvironmentExtra `
-    "TRADINGAGENTS_RESULTS_DIR=$(Join-Path $taStateDir 'logs')" `
-    "TRADINGAGENTS_CACHE_DIR=$(Join-Path $taStateDir 'cache')" `
-    "TRADINGAGENTS_MEMORY_LOG_PATH=$(Join-Path $taStateDir 'memory\trading_memory.md')" | Out-Null
+# (avoids the LocalSystem profile resolution issue entirely), PLUS forward every
+# non-secret KEY=VALUE from .env so the service sees the same config the operator
+# does (the SYSTEM profile has no .env on its PATH otherwise).
+#
+# IMPORTANT: pass each VAR=value as a SEPARATE argument to nssm. Joining with
+# null bytes (`0) gets truncated by Windows command-line parsing at the first
+# null, silently dropping all but the first var -- that was the original bug.
+Write-Step "Building AppEnvironmentExtra (path overrides + non-secret .env forward)"
 
-# Graceful-stop handling: SIGTERM-equivalent via console ctrl, then kill after timeout
-& $nssmPath set $serviceName AppStopMethodSkip   0     | Out-Null    # try all stop methods in order
-& $nssmPath set $serviceName AppStopMethodConsole 1500 | Out-Null    # 1.5s for ctrl-c
-& $nssmPath set $serviceName AppStopMethodWindow  1500 | Out-Null    # 1.5s for WM_CLOSE
-& $nssmPath set $serviceName AppStopMethodThreads 1500 | Out-Null    # 1.5s for thread exit
+# Always-injected project-local path overrides (not present in .env).
+$envPairs = @(
+    "TRADINGAGENTS_RESULTS_DIR=$(Join-Path $taStateDir 'logs')",
+    "TRADINGAGENTS_CACHE_DIR=$(Join-Path $taStateDir 'cache')",
+    "TRADINGAGENTS_MEMORY_LOG_PATH=$(Join-Path $taStateDir 'memory\trading_memory.md')"
+)
+$forwardedKeys = @('TRADINGAGENTS_RESULTS_DIR','TRADINGAGENTS_CACHE_DIR','TRADINGAGENTS_MEMORY_LOG_PATH')
+
+# Secrets never leave .env -- skip any key whose name looks like a credential.
+$secretPattern = '(API_KEY|SECRET|TOKEN|PASSWORD)'
+$envFile = Join-Path $projectRoot '.env'
+if (Test-Path $envFile) {
+    foreach ($line in (Get-Content -LiteralPath $envFile)) {
+        $trimmed = $line.Trim()
+        if ($trimmed -eq '' -or $trimmed.StartsWith('#')) { continue }
+        $eq = $trimmed.IndexOf('=')
+        if ($eq -lt 1) { continue }
+        $key = $trimmed.Substring(0, $eq).Trim()
+        $val = $trimmed.Substring($eq + 1).Trim()
+        # Strip a single layer of surrounding quotes if present.
+        if ($val.Length -ge 2 -and (($val[0] -eq '"' -and $val[-1] -eq '"') -or ($val[0] -eq "'" -and $val[-1] -eq "'"))) {
+            $val = $val.Substring(1, $val.Length - 2)
+        } else {
+            # Unquoted value: strip an inline comment (whitespace + # ... to EOL).
+            # Critical because load_dotenv(override=False) means the service uses
+            # these NSSM-forwarded values verbatim, e.g. ALLOW_LIVE_TRADING=0  # note
+            # must forward as "0", not "0  # note".
+            $val = ($val -replace '\s+#.*$', '').TrimEnd()
+        }
+        if ($key -eq '') { continue }
+        if ($key -match $secretPattern) {
+            Write-Host "    skipping secret-like key: $key"
+            continue
+        }
+        if ($forwardedKeys -contains $key) { continue }   # path overrides win
+        $envPairs += "$key=$val"
+        $forwardedKeys += $key
+    }
+} else {
+    Write-Host "    no .env at $envFile -- forwarding path overrides only"
+}
+
+# Splat each pair as a separate argument -- never null-join.
+& $nssmPath set $serviceName AppEnvironmentExtra @envPairs | Out-Null
+
+# Read back and assert every forwarded key is present; throw if any is missing.
+Write-Step "Verifying AppEnvironmentExtra readback"
+$envReadback = & $nssmPath get $serviceName AppEnvironmentExtra
+# NSSM 'get' emits the REG_MULTI_SZ value with embedded NUL (and CR) bytes on
+# Windows; strip them before matching or the (?m)^KEY= regex below false-negatives
+# on EVERY key even though the set above succeeded.
+$envReadbackText = ((($envReadback -join "`n") -replace "`0", "") -replace "`r", "")
+$missingKeys = @()
+foreach ($k in $forwardedKeys) {
+    if ($envReadbackText -notmatch ("(?m)^" + [regex]::Escape($k) + "=")) {
+        $missingKeys += $k
+    }
+}
+if ($missingKeys.Count -gt 0) {
+    throw "AppEnvironmentExtra missing forwarded key(s): $($missingKeys -join ', ')"
+}
+Write-Host "    forwarded $($forwardedKeys.Count) env key(s), all present in readback"
+
+# Machine-scope TRADINGAGENT_HOME so any process (scheduled tasks, ad-hoc shells)
+# can resolve the project root without hardcoding it. Machine scope requires the
+# elevation this script already mandates.
+Write-Step "Setting machine env var TRADINGAGENT_HOME"
+[Environment]::SetEnvironmentVariable('TRADINGAGENT_HOME', $projectRoot, 'Machine')
+Write-Host "    TRADINGAGENT_HOME=$projectRoot (Machine scope)"
+
+# Graceful-stop handling: SIGTERM-equivalent via console ctrl, then kill after timeout.
+# Generous timeouts so a mid-run uvicorn worker can drain RUN_LOCK and exit cleanly
+# (avoids NSSM hard-killing into a zombie that keeps the port held).
+& $nssmPath set $serviceName AppStopMethodSkip   0      | Out-Null    # try all stop methods in order
+& $nssmPath set $serviceName AppStopMethodConsole 60000 | Out-Null    # 60s for ctrl-c (let a run drain)
+& $nssmPath set $serviceName AppStopMethodWindow  10000 | Out-Null    # 10s for WM_CLOSE
+& $nssmPath set $serviceName AppStopMethodThreads 10000 | Out-Null    # 10s for thread exit
 # (final fallback: terminate process)
 
-# ===== 6. Disable Startup folder launcher to avoid double-start ===
-Write-Step "Disabling Startup folder launcher (kept as .disabled for rollback)"
+# SCM-level failure ceiling -- a backstop above NSSM's own AppExit/AppRestartDelay.
+# After a crash, SCM waits 10s then restarts; on the 3rd failure within the
+# reset window it runs nothing (run/0) so a hard crash-loop stops thrashing.
+# NOTE: sc.exe REQUIRES a space after "reset=" and "actions=" -- the value is
+# the next token. Do not remove these spaces.
+Write-Step "Setting SCM failure ceiling via sc.exe"
+& sc.exe failure $serviceName reset= 300 actions= restart/10000/restart/10000/run/0 | Out-Null
+
+# ===== 6. Remove Startup folder launcher to avoid double-start =====
+Write-Step "Removing Startup folder launcher (SCM owns the lifecycle now)"
 if (Test-Path $startupCmd) {
-    $disabled = "$startupCmd.disabled"
-    if (Test-Path $disabled) { Remove-Item -Force $disabled }
-    Move-Item -Path $startupCmd -Destination $disabled -Force
-    Write-Host "    $startupCmd -> $disabled"
+    Remove-Item -Force $startupCmd -ErrorAction SilentlyContinue
+    Write-Host "    removed $startupCmd"
 } else {
-    Write-Host "    $startupCmd not present -- nothing to disable"
+    Write-Host "    $startupCmd not present -- nothing to remove"
 }
 
 # ===== 7. Start service ===========================================
 Write-Step "Starting $serviceName"
-& $nssmPath start $serviceName | Out-Null
+# nssm start can emit benign stderr; under EAP='Stop' that would abort before
+# the /healthz verify below, which is the real success signal. A genuine start
+# failure surfaces there as healthz never coming up.
+$eapStart = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { & $nssmPath start $serviceName 2>$null | Out-Null } finally { $ErrorActionPreference = $eapStart }
 
 # ===== 8. Verify ==================================================
 Write-Step "Verifying"

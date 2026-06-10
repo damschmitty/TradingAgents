@@ -149,6 +149,61 @@ def tier_target_fraction(raw_rating: str | None) -> float | None:
         return 0.0
     return None  # unknown rating → no action (safe default)
 
+
+def is_known_rating(raw_rating: str | None) -> bool:
+    """True iff the rating is one of the 5 recognized tiers.
+
+    Lets the executor distinguish an intentional Hold (known rating, no
+    rebalance) from a garbled/unknown rating (should warn) — both of which
+    map to None via tier_target_fraction.
+    """
+    return (raw_rating or "").strip().lower() in {
+        "buy",
+        "overweight",
+        "hold",
+        "underweight",
+        "sell",
+    }
+
+
+# ── Run-status hub (shared by runner.py and the dashboard aggregator) ─
+# One helper both the runner and the aggregator import so they cannot
+# diverge on what counts as a healthy/failed/degraded run.
+ERROR_ACTIONS = frozenset({"EXECUTION_ERROR", "ANALYSIS_ERROR", "ABORTED_BREAKER", "ERROR"})
+EXECUTED_ACTIONS = frozenset({"BUY", "BUY_ADD", "SELL", "SELL_TRIM"})
+
+
+def compute_run_status(
+    decisions,
+    *,
+    breaker_halted: bool = False,
+    infra_error: bool = False,
+    degraded_data: bool = False,
+) -> str:
+    """Derive a single run-status string from a run's decisions + flags.
+
+    `decisions` is a list of dicts each (usually) carrying an "action" key;
+    a missing "action" is treated as a non-error decision.
+
+    Precedence:
+        "INFRA_ERROR" if infra_error
+        "HALTED"      if breaker_halted
+        "FAILED"      if decisions and every decision action is in ERROR_ACTIONS
+        "DEGRADED"    if any decision action is in ERROR_ACTIONS, or degraded_data
+        "OK"          otherwise
+    (SKIPPED is set by callers on their own early-return paths, not here.)
+    """
+    if infra_error:
+        return "INFRA_ERROR"
+    if breaker_halted:
+        return "HALTED"
+    if decisions and all(d.get("action") in ERROR_ACTIONS for d in decisions):
+        return "FAILED"
+    if any(d.get("action") in ERROR_ACTIONS for d in decisions) or degraded_data:
+        return "DEGRADED"
+    return "OK"
+
+
 # ── Service ─────────────────────────────────────────────────────────
 TRADING_SERVICE_HOST = os.environ.get("TRADING_SERVICE_HOST", "127.0.0.1")
 TRADING_SERVICE_PORT = int(os.environ.get("TRADING_SERVICE_PORT", "8765"))

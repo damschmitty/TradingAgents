@@ -40,7 +40,7 @@ def _artifact_path() -> Path:
     override = os.environ.get("TRADINGAGENTS_DASHBOARD_ARTIFACT")
     if override:
         return Path(override).expanduser()
-    state_dir = os.environ.get("TRADINGAGENTS_STATE_DIR", "state")
+    state_dir = os.environ.get("TRADING_STATE_DIR") or os.environ.get("TRADINGAGENTS_STATE_DIR", "state")
     return Path(state_dir) / "dashboard" / "latest.json"
 
 

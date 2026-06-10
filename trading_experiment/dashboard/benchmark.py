@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def _prices_path() -> Path:
-    state = Path(os.environ.get("TRADINGAGENTS_STATE_DIR", "state"))
+    state = Path(os.environ.get("TRADING_STATE_DIR") or os.environ.get("TRADINGAGENTS_STATE_DIR", "state"))
     p = state / "dashboard" / "prices.jsonl"
     p.parent.mkdir(parents=True, exist_ok=True)
     return p

@@ -37,6 +37,7 @@ from experiment_config import (
     TIER_MIN_DELTA_PCT,
     TRADING_MODE,
     et_today,
+    is_known_rating,
     paper_only_check,
     tier_target_fraction,
 )
@@ -161,6 +162,7 @@ class AlpacaExecutor:
         run_id: str,
         reason: str = "",
         raw_rating: Optional[str] = None,
+        pending_notional_baseline: float = 0.0,
     ) -> dict:
         """Compute target position from the agent's 5-tier rating, submit
         the delta to Alpaca, always journal.
@@ -187,9 +189,22 @@ class AlpacaExecutor:
         rating_for_sizing = raw_rating if raw_rating else signal
         target_frac = tier_target_fraction(rating_for_sizing)
 
-        # Hold or unknown rating: do not rebalance.
+        # target_frac is None for BOTH "hold" (intentional no-op) and an
+        # unknown/garbled rating. Distinguish them: a known rating means Hold
+        # (keep current allocation); anything else is a parse failure we should
+        # surface rather than silently treat as Hold.
         if target_frac is None:
-            return {"symbol": symbol, "action": "HOLD", "raw_rating": rating_for_sizing}
+            if is_known_rating(rating_for_sizing):
+                return {
+                    "symbol": symbol, "action": "HOLD",
+                    "raw_rating": rating_for_sizing,
+                }
+            from tradingagents.runtime_warnings import add_warning
+            add_warning("unknown_rating", str(rating_for_sizing))
+            return {
+                "symbol": symbol, "action": "SKIP_UNKNOWN_RATING",
+                "raw_rating": rating_for_sizing,
+            }
 
         # Pre-trade: market hours.
         clock = self._get_clock()
@@ -244,6 +259,75 @@ class AlpacaExecutor:
                 "raw_rating": rating_for_sizing, "price": price,
             }
 
+        # Full exit (Sell). Route through close_position so we liquidate 100%
+        # of the position — including any fractional dust — in one call instead
+        # of submitting a computed negative-quantity MarketOrderRequest that can
+        # leave a stray share. Preserve crash-safe journaling (PENDING before,
+        # SUBMITTED after, FAILED on exception) exactly like the submit path.
+        if target_frac == 0.0 and current_qty > 0:
+            qty_abs = current_qty
+            intent = "SELL"
+            action_name = "SELL"
+            client_order_id = f"{et_today()}_{symbol}_{action_name}_{run_id}"
+
+            journal_write_failed = False
+            try:
+                order_journal.write(order_journal.make_entry(
+                    run_id=run_id, ticker=symbol, intent=intent,
+                    client_order_id=client_order_id, status="PENDING", qty=qty_abs,
+                ))
+            except Exception:
+                logger.exception("{}: PENDING journal write failed (close)", symbol)
+
+            try:
+                order = self._close_position(symbol)
+            except Exception as e:
+                try:
+                    order_journal.write(order_journal.make_entry(
+                        run_id=run_id, ticker=symbol, intent=intent,
+                        client_order_id=client_order_id, status="FAILED",
+                        qty=qty_abs, error=str(e)[:300],
+                    ))
+                except Exception:
+                    logger.exception("{}: FAILED journal write failed (close)", symbol)
+                logger.error("{}: {} close failed: {}", symbol, action_name, e)
+                return {
+                    "symbol": symbol, "action": "ERROR",
+                    "raw_rating": rating_for_sizing, "error": str(e)[:300],
+                }
+
+            try:
+                order_journal.write(order_journal.make_entry(
+                    run_id=run_id, ticker=symbol, intent=intent,
+                    client_order_id=client_order_id, status="SUBMITTED",
+                    qty=qty_abs, alpaca_order_id=str(order.id),
+                ))
+            except Exception:
+                logger.exception("{}: SUBMITTED journal write failed (close)", symbol)
+                journal_write_failed = True
+
+            dollar_value = qty_abs * price
+            logger.success(
+                "{}: {} {} @ ~${:.2f} (~${:,.0f}) | full exit | id={}",
+                symbol, action_name, qty_abs, price, dollar_value, order.id,
+            )
+
+            result = {
+                "symbol": symbol,
+                "action": action_name,
+                "raw_rating": rating_for_sizing,
+                "target_pct_of_max": round(target_frac, 2),
+                "target_value": round(target_value, 2),
+                "current_value": round(current_value, 2),
+                "qty": qty_abs,
+                "price": round(price, 2),
+                "order_id": str(order.id),
+                "client_order_id": client_order_id,
+            }
+            if journal_write_failed:
+                result["journal_write_failed"] = True
+            return result
+
         delta_qty = int(delta_value / price)
         # For full exits, use the exact current share count so we don't leave
         # a single share dangling due to price drift between snapshot and order.
@@ -266,7 +350,10 @@ class AlpacaExecutor:
                     "symbol": symbol, "action": "SKIP_MAX_POSITIONS",
                     "raw_rating": rating_for_sizing,
                 }
-            new_exposure = total_exposure + (delta_qty * price)
+            # Count prior same-run BUYs (pending_notional_baseline) toward the
+            # exposure limit so a multi-ticker BUY day can't overshoot
+            # MAX_TOTAL_EXPOSURE_PCT one order at a time.
+            new_exposure = total_exposure + pending_notional_baseline + (delta_qty * price)
             if account_value > 0 and (new_exposure / account_value) > MAX_TOTAL_EXPOSURE_PCT:
                 logger.warning(
                     "{}: new exposure {:.1%} > limit - skip {}",
@@ -297,30 +384,41 @@ class AlpacaExecutor:
             client_order_id=client_order_id,
         )
 
-        order_journal.write(order_journal.make_entry(
-            run_id=run_id, ticker=symbol, intent=intent,
-            client_order_id=client_order_id, status="PENDING", qty=qty_abs,
-        ))
+        try:
+            order_journal.write(order_journal.make_entry(
+                run_id=run_id, ticker=symbol, intent=intent,
+                client_order_id=client_order_id, status="PENDING", qty=qty_abs,
+            ))
+        except Exception:
+            logger.exception("{}: PENDING journal write failed", symbol)
 
         try:
             order = self._submit_order(req)
         except Exception as e:
-            order_journal.write(order_journal.make_entry(
-                run_id=run_id, ticker=symbol, intent=intent,
-                client_order_id=client_order_id, status="FAILED",
-                qty=qty_abs, error=str(e)[:300],
-            ))
+            try:
+                order_journal.write(order_journal.make_entry(
+                    run_id=run_id, ticker=symbol, intent=intent,
+                    client_order_id=client_order_id, status="FAILED",
+                    qty=qty_abs, error=str(e)[:300],
+                ))
+            except Exception:
+                logger.exception("{}: FAILED journal write failed", symbol)
             logger.error("{}: {} submit failed: {}", symbol, action_name, e)
             return {
                 "symbol": symbol, "action": "ERROR",
                 "raw_rating": rating_for_sizing, "error": str(e)[:300],
             }
 
-        order_journal.write(order_journal.make_entry(
-            run_id=run_id, ticker=symbol, intent=intent,
-            client_order_id=client_order_id, status="SUBMITTED",
-            qty=qty_abs, alpaca_order_id=str(order.id),
-        ))
+        journal_write_failed = False
+        try:
+            order_journal.write(order_journal.make_entry(
+                run_id=run_id, ticker=symbol, intent=intent,
+                client_order_id=client_order_id, status="SUBMITTED",
+                qty=qty_abs, alpaca_order_id=str(order.id),
+            ))
+        except Exception:
+            logger.exception("{}: SUBMITTED journal write failed", symbol)
+            journal_write_failed = True
 
         dollar_value = qty_abs * price
         logger.success(
@@ -328,7 +426,7 @@ class AlpacaExecutor:
             symbol, action_name, qty_abs, price, dollar_value, target_frac, order.id,
         )
 
-        return {
+        result = {
             "symbol": symbol,
             "action": action_name,
             "raw_rating": rating_for_sizing,
@@ -340,3 +438,6 @@ class AlpacaExecutor:
             "order_id": str(order.id),
             "client_order_id": client_order_id,
         }
+        if journal_write_failed:
+            result["journal_write_failed"] = True
+        return result
