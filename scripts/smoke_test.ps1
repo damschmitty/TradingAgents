@@ -1,159 +1,97 @@
-﻿# smoke_test.ps1 - Phase 5 pre-production smoke harness (arch rec #7).
+﻿# smoke_test.ps1 - daily trade-free health canary (arch rec #7, revised).
 #
-# Intended to be wired to a 09:00 scheduled task by the operator, ~12h before
-# the 21:30 production run, so a broken paper bot is caught early in the day
-# instead of at the live window. It POSTs /run?ignore_window=true against the
-# paper service and asserts the run actually did something useful:
-#   - status == OK
-#   - decisions is non-empty
-#   - no decision action is EXECUTION_ERROR or ANALYSIS_ERROR
-#   - at least one decision action is not HOLD and not a SKIP_* (catches the
-#     silent all-HOLD / all-SKIP failure mode where status is OK but nothing
-#     was ever evaluated)
-#   - data_warnings_count is within a sane band (warn only) relative to the
-#     watchlist size
+# Runs ~12h before the 21:30 production run to catch a broken/halted/stale
+# service early. TRADE-FREE by design: it probes /healthz only and NEVER POSTs
+# /run, so it is safe to schedule at any hour (including when the market is
+# closed) and never places an order. For a full market-hours /run validation,
+# use validate_executor.ps1 instead.
 #
-# Each check prints PASS/FAIL; any FAIL makes the script exit non-zero (2) so a
-# scheduled task LastResult reflects reality. The data-warnings band is a WARN,
-# not a FAIL, so a noisy-data day does not block the production run on its own.
-#
-# Reads TRADING_SERVICE_TOKEN from .env the same way daily_run.ps1 does.
-# DO NOT manage the uvicorn lifecycle here -- the service must already be up.
+# Hard FAIL (exit 2) on: service unreachable, ok != true, last_run_status in
+#   FAILED/HALTED/INFRA_ERROR, breaker_halted, or disk_free_gb < 2.
+# Soft WARN on: a stale last run (gaps are normal across weekends/holidays).
+# On any hard FAIL it writes a Windows Event Log entry (source TradingAgent)
+# and, if TRADING_NOTIFY_WEBHOOK is set, POSTs an alert.
 
 $ErrorActionPreference = 'Stop'
 
 if ($env:TRADINGAGENT_HOME) { $projectRoot = $env:TRADINGAGENT_HOME } else { $projectRoot = Split-Path -Parent $PSScriptRoot }
-$envPath = Join-Path $projectRoot '.env'
 $logsDir = Join-Path $projectRoot 'logs'
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
+$logFile = Join-Path $logsDir ('smoke_test_' + (Get-Date -Format 'yyyy-MM-dd') + '.log')
 
-$smokeLog = Join-Path $logsDir ('smoke_test_' + (Get-Date -Format 'yyyy-MM-dd_HH-mm') + '.json')
+function Write-Step { param([string]$Msg) "$(Get-Date -Format o) [smoke] $Msg" | Out-File -FilePath $logFile -Append -Encoding utf8 }
 
-# Per-step logging so a future smoke failure can be diagnosed without rerunning.
-function Write-Step {
-    param([string]$Msg)
-    "$(Get-Date -Format o) [smoke] $Msg" | Out-File -FilePath (Join-Path $logsDir ('smoke_test_' + (Get-Date -Format 'yyyy-MM-dd') + '.log')) -Append -Encoding utf8
-}
-
-# Check accounting: every check appends here; any FAIL flips the overall result.
 $script:Failures = 0
+$script:FailMsgs = @()
 function Assert-Check {
     param([string]$Name, [bool]$Ok, [string]$Detail = '')
     if ($Ok) {
-        $msg = "PASS  $Name"
-        if ($Detail) { $msg = "$msg -- $Detail" }
-        Write-Host $msg
-        Write-Step $msg
+        $m = "PASS  $Name"; if ($Detail) { $m = "$m -- $Detail" }
     } else {
-        $script:Failures++
-        $msg = "FAIL  $Name"
-        if ($Detail) { $msg = "$msg -- $Detail" }
-        Write-Host $msg
-        Write-Step $msg
+        $script:Failures++; $m = "FAIL  $Name"; if ($Detail) { $m = "$m -- $Detail" }; $script:FailMsgs += $m
     }
+    Write-Host $m; Write-Step $m
 }
 function Warn-Check {
     param([string]$Name, [bool]$Ok, [string]$Detail = '')
-    if ($Ok) {
-        $msg = "PASS  $Name"
-    } else {
-        $msg = "WARN  $Name"
-    }
-    if ($Detail) { $msg = "$msg -- $Detail" }
-    Write-Host $msg
-    Write-Step $msg
+    if ($Ok) { $m = "PASS  $Name" } else { $m = "WARN  $Name" }
+    if ($Detail) { $m = "$m -- $Detail" }
+    Write-Host $m; Write-Step $m
 }
 
 Write-Step "=== smoke_test.ps1 starting (PID $PID) ==="
 
-# Parse TRADING_SERVICE_TOKEN out of .env (strip inline comments and quotes),
-# exactly as daily_run.ps1 does.
-Write-Step "reading .env"
-$line = Get-Content $envPath | Where-Object { $_ -match '^TRADING_SERVICE_TOKEN=' } | Select-Object -First 1
-if (-not $line) { throw "TRADING_SERVICE_TOKEN not found in $envPath" }
-$token = ($line -split '=', 2)[1] -replace '\s*#.*$', '' -replace "^['""]|['""]$", ''
-$token = $token.Trim()
-if (-not $token) { throw "TRADING_SERVICE_TOKEN is empty in $envPath" }
-Write-Step "token loaded (length=$($token.Length))"
-
-# Derive watchlist size from .env (same convention as experiment_config.py:
-# comma-separated symbols, default AAPL => size 1). Used only to scale the
-# data-warnings band. Falls back to 1 if WATCHLIST is unset/blank.
-$watchlistSize = 1
-$wlLine = Get-Content $envPath | Where-Object { $_ -match '^WATCHLIST=' } | Select-Object -First 1
-if ($wlLine) {
-    $wlRaw = ($wlLine -split '=', 2)[1] -replace '\s*#.*$', '' -replace "^['""]|['""]$", ''
-    $symbols = @($wlRaw -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    if ($symbols.Count -gt 0) { $watchlistSize = $symbols.Count }
-}
-Write-Step "watchlist size = $watchlistSize"
-
-# Fire the run. ignore_window=true so the smoke test can run at 09:00 outside
-# the ET trading window; the executor's own paper/clock/calendar gates still
-# apply, so this never trades for real.
-Write-Step "POSTing /run?ignore_window=true (TimeoutSec=1800)"
-$startedAt = Get-Date
+# Probe /healthz (unauthenticated; service binds 127.0.0.1 only).
+$h = $null
 try {
-    $resp = Invoke-WebRequest `
-        -Uri 'http://127.0.0.1:8765/run?ignore_window=true' `
-        -Method POST `
-        -Headers @{ 'X-Token' = $token } `
-        -ContentType 'application/json' `
-        -TimeoutSec 1800 `
-        -UseBasicParsing
-    [System.IO.File]::WriteAllText($smokeLog, $resp.Content, (New-Object System.Text.UTF8Encoding $false))
-    Write-Step "/run returned, elapsed $([int]((Get-Date) - $startedAt).TotalSeconds)s, written to $smokeLog"
+    $resp = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/healthz' -UseBasicParsing -TimeoutSec 10
+    $h = $resp.Content | ConvertFrom-Json
+    Assert-Check 'service_reachable' $true "git_sha=$($h.git_sha)"
 } catch {
-    Write-Step "/run request FAILED -- $($_.Exception.Message)"
-    Write-Host "FAIL  run_request -- $($_.Exception.Message)"
-    exit 2
+    Assert-Check 'service_reachable' $false $_.Exception.Message
 }
 
-try {
-    $body = $resp.Content | ConvertFrom-Json
-} catch {
-    Write-Step "response JSON parse FAILED -- $($_.Exception.Message)"
-    Write-Host "FAIL  response_json -- could not parse run response as JSON"
-    exit 2
+if ($h) {
+    Assert-Check 'ok_flag' ([bool]$h.ok) "ok=$($h.ok) mode=$($h.mode)"
+
+    $lrs = "$($h.last_run_status)"
+    $badStatus = @('FAILED', 'HALTED', 'INFRA_ERROR')
+    Assert-Check 'last_run_not_failed' (-not ($badStatus -contains $lrs)) "last_run_status=$lrs"
+
+    Assert-Check 'breaker_not_halted' (-not [bool]$h.breaker_halted) "halted=$($h.breaker_halted) reason=$($h.breaker_reason)"
+
+    $disk = [double]$h.disk_free_gb
+    Assert-Check 'disk_free_ok' ($disk -ge 2) "disk_free_gb=$disk"
+
+    # Staleness: WARN only (weekend/holiday gaps are normal, not failures).
+    if ($h.last_run_finished_at) {
+        try {
+            $fin = [datetimeoffset]::Parse([string]$h.last_run_finished_at)
+            $ageH = [math]::Round(([datetimeoffset]::Now - $fin).TotalHours, 1)
+            Warn-Check 'last_run_recent' ($ageH -le 30) "age=${ageH}h (gaps normal across weekends/holidays)"
+        } catch {
+            Warn-Check 'last_run_recent' $false "unparseable last_run_finished_at=$($h.last_run_finished_at)"
+        }
+    } else {
+        Warn-Check 'last_run_recent' $false "no last_run_finished_at"
+    }
 }
 
-# --- Assertions ----------------------------------------------------------
-
-# 1. status == OK
-$runStatus = $body.status
-Assert-Check 'status_ok' ($runStatus -eq 'OK') "status=$runStatus"
-
-# 2. decisions is non-empty
-$decisions = @($body.decisions)
-Assert-Check 'decisions_non_empty' ($decisions.Count -gt 0) "count=$($decisions.Count)"
-
-# 3. no decision action is EXECUTION_ERROR or ANALYSIS_ERROR
-$errorActions = @('EXECUTION_ERROR', 'ANALYSIS_ERROR')
-$erroredCount = @($decisions | Where-Object { $errorActions -contains $_.action }).Count
-Assert-Check 'no_execution_or_analysis_errors' ($erroredCount -eq 0) "errored=$erroredCount"
-
-# 4. at least one decision action is NOT HOLD and not a SKIP_* (silent all-HOLD
-#    / all-SKIP catcher: status can read OK while nothing was actually acted on)
-$actionable = @($decisions | Where-Object {
-    $_.action -and $_.action -ne 'HOLD' -and ($_.action -notlike 'SKIP_*')
-})
-Assert-Check 'at_least_one_actionable' ($actionable.Count -gt 0) "actionable=$($actionable.Count) of $($decisions.Count)"
-
-# 5. data_warnings_count within a sane band (WARN only). More than half the
-#    watchlist worth of warnings is suspicious but not fatal.
-$warnCount = [int]$body.data_warnings_count
-$warnBand = [int][math]::Floor($watchlistSize / 2)
-Warn-Check 'data_warnings_in_band' ($warnCount -le $warnBand) "count=$warnCount band<=$warnBand watchlist=$watchlistSize"
-
-# --- Result --------------------------------------------------------------
-
+# Result + alerting on hard failures.
 if ($script:Failures -gt 0) {
-    Write-Step "=== smoke_test.ps1 FAILED ($($script:Failures) check(s)) ==="
+    $summary = "smoke_test: $($script:Failures) hard check(s) failed -- " + ($script:FailMsgs -join ' | ')
+    Write-Step "=== FAILED: $summary ==="
+    try { Write-EventLog -LogName Application -Source 'TradingAgent' -EntryType Error -EventId 1001 -Message $summary -ErrorAction SilentlyContinue } catch {}
+    if ($env:TRADING_NOTIFY_WEBHOOK) {
+        try {
+            Invoke-RestMethod -Uri $env:TRADING_NOTIFY_WEBHOOK -Method Post -Body (@{ severity = 'CRITICAL'; title = 'smoke_test failed'; body = $summary } | ConvertTo-Json) -ContentType 'application/json' -TimeoutSec 5 -ErrorAction SilentlyContinue
+        } catch {}
+    }
     Write-Host ""
-    Write-Host "SMOKE TEST FAILED: $($script:Failures) check(s) failed."
+    Write-Host "SMOKE TEST FAILED: $($script:Failures) check(s)."
     exit 2
 } else {
-    Write-Step "=== smoke_test.ps1 PASSED ==="
+    Write-Step "=== PASSED ==="
     Write-Host ""
     Write-Host "SMOKE TEST PASSED."
     exit 0
