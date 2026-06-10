@@ -22,7 +22,6 @@ import json
 import os
 import shutil
 import signal
-import subprocess
 import uuid
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -53,16 +52,35 @@ RUN_LOCK = asyncio.Lock()
 _shutdown = asyncio.Event()
 
 # git SHA captured ONCE at import; "unknown" on any failure. Used by /healthz so
-# operators can confirm the live worker is running the deployed code.
-try:
-    _GIT_SHA = subprocess.run(
-        ["git", "-C", os.path.dirname(os.path.abspath(__file__)), "rev-parse", "HEAD"],
-        capture_output=True,
-        text=True,
-        timeout=5,
-    ).stdout.strip() or "unknown"
-except Exception:
-    _GIT_SHA = "unknown"
+# operators can confirm the live worker is running the deployed code. Read
+# straight from .git rather than shelling out to `git` — the LocalSystem service
+# has no git on its PATH, which is why the subprocess form always returned
+# "unknown".
+def _read_git_sha() -> str:
+    try:
+        git_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".git")
+        with open(os.path.join(git_dir, "HEAD"), "r", encoding="utf-8") as f:
+            head = f.read().strip()
+        if not head.startswith("ref:"):
+            return head[:12] if head else "unknown"  # detached HEAD = raw SHA
+        ref = head[4:].strip()
+        ref_path = os.path.join(git_dir, *ref.split("/"))
+        if os.path.exists(ref_path):
+            with open(ref_path, "r", encoding="utf-8") as f:
+                return f.read().strip()[:12]
+        packed = os.path.join(git_dir, "packed-refs")  # ref may be packed
+        if os.path.exists(packed):
+            with open(packed, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith(("#", "^")) and line.endswith(ref):
+                        return line.split()[0][:12]
+        return "unknown"
+    except Exception:
+        return "unknown"
+
+
+_GIT_SHA = _read_git_sha()
 
 
 @asynccontextmanager
