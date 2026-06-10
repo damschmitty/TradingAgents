@@ -217,3 +217,15 @@ __marimo__/
 
 # Cache
 **/data_cache/
+
+# ─── trading-experiment additions (plan v2) ────────────────────────
+# NOTE: gitignore treats inline "# ..." as part of the pattern, not a comment,
+# so comments must be on their own line or the directory is never ignored.
+# state/ holds safety_state.json, last_run.json, orders.jsonl
+state/
+# logs/ holds uvicorn / runner logs
+logs/
+# .tradingagents/ is the TradingAgents default home (~/.tradingagents/)
+.tradingagents/
+# Claude Code agent state / worktree artifacts — never belongs in the repo
+.claude/

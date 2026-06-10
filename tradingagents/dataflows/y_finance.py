@@ -5,6 +5,7 @@ import pandas as pd
 import yfinance as yf
 import os
 from .stockstats_utils import StockstatsUtils, _clean_dataframe, yf_retry, load_ohlcv, filter_financials_by_date
+from tradingagents.runtime_warnings import add_warning
 
 def get_YFin_data_online(
     symbol: Annotated[str, "ticker symbol of the company"],
@@ -239,6 +240,10 @@ def get_stockstats_indicator(
     except Exception as e:
         print(
             f"Error getting stockstats indicator data for indicator {indicator} on {curr_date}: {e}"
+        )
+        add_warning(
+            "stockstats_failed",
+            f"{symbol} · {indicator} on {curr_date}: {type(e).__name__}: {e}",
         )
         return ""
 

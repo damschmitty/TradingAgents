@@ -305,8 +305,15 @@ class OpenAIClient(BaseLLMClient):
 
         # Native OpenAI: use Responses API for consistent behavior across
         # all model families. Third-party providers use Chat Completions.
+        # LOCAL PATCH: Responses API has tool-output protocol mismatch with
+        # langgraph's ToolNode in this version (raises 'No tool output found
+        # for function call ...'). Allow opting out via env var until upstream
+        # fix lands. See plan v2 for context.
         if self.provider == "openai":
-            llm_kwargs["use_responses_api"] = True
+            llm_kwargs["use_responses_api"] = (
+                os.environ.get("TRADINGAGENTS_USE_RESPONSES_API", "true").lower()
+                in ("true", "1", "yes", "on")
+            )
 
         # Per-call usage → state/llm_usage.jsonl for the dashboard's cost
         # rollup. Stacks with any user-supplied callbacks rather than

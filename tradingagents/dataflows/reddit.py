@@ -1,19 +1,40 @@
 """Reddit search fetcher for ticker-specific discussion posts.
 
-Uses Reddit's public JSON endpoints (``reddit.com/r/{sub}/search.json``)
-which do not require an API key. Public throughput is ~10 requests per
-minute per IP, well within budget for a single agent run that queries
-a handful of finance subreddits per ticker.
+History (chronological):
+  - Pre-2023: anonymous reddit.com/r/<sub>/search.json worked.
+  - 2023: Reddit's API crackdown — anonymous JSON returns 403, OAuth
+    becomes mandatory.
+  - 2025: Reddit added a pre-approval gate to the official Data API
+    (2-4 week wait, may be rejected). PullPush.io was the obvious
+    successor — until its ingestion stopped around 2025-05.
+  - 2026-06: we landed here. Arctic-Shift (photon-reddit.com) keeps
+    a fresh index — posts from minutes ago — with no auth, no key,
+    same fields. So this module talks to Arctic-Shift.
 
 Returns formatted plaintext blocks ready for prompt injection. Degrades
-gracefully — returns a placeholder string rather than raising, so callers
-never have to special-case missing data.
+gracefully — returns a placeholder string rather than raising, and
+records a ``data_warning`` via ``runtime_warnings`` so the runner can
+attach it to the decision record and the dashboard can surface
+"Reddit data degraded today" alerts.
+
+Migration to the official Reddit Data API later:
+  1. Apply for non-commercial Data API access via
+     https://support.reddithelp.com/hc/en-us/articles/14945211791892
+     (2-4 week approval window in 2026).
+  2. Once approved, create a "script" app at https://www.reddit.com/prefs/apps
+     and copy client_id (14 chars under the app name) + client_secret
+     (27 chars in the secret field).
+  3. Set REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET, REDDIT_USER_AGENT in .env.
+  4. Swap _SOURCE_URL / params / response parsing in this file back to
+     the OAuth client-credentials flow — git history preserves what
+     that looked like (commit prior to the 2026-06-01 Arctic-Shift swap).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from typing import Iterable
 from urllib.error import HTTPError, URLError
@@ -22,13 +43,25 @@ from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 
-_API = "https://www.reddit.com/r/{sub}/search.json?{qs}"
-_UA = "tradingagents/0.2 (+https://github.com/TauricResearch/TradingAgents)"
+# Module-relative import — keep this consistent with the other dataflow
+# modules that import siblings from tradingagents.* paths.
+from tradingagents.runtime_warnings import add_warning
+
+# Arctic-Shift maintains a near-real-time mirror of Reddit submissions.
+# Same shape as Reddit's own API — title / score / num_comments /
+# created_utc / selftext / subreddit / author — but no auth required.
+_SOURCE_URL = "https://arctic-shift.photon-reddit.com/api/posts/search"
+_UA_DEFAULT = "tradingagents/0.2 (+https://github.com/TauricResearch/TradingAgents)"
 
 # Default subreddits ordered roughly by signal density for ticker-specific
 # discussion. wallstreetbets has the most volume but most noise; stocks /
 # investing trend more measured. Caller can override.
 DEFAULT_SUBREDDITS = ("wallstreetbets", "stocks", "investing")
+
+
+def _user_agent() -> str:
+    # Honour the existing env var so .env doesn't need a rename.
+    return os.environ.get("REDDIT_USER_AGENT") or _UA_DEFAULT
 
 
 def _fetch_subreddit(
@@ -37,23 +70,60 @@ def _fetch_subreddit(
     limit: int,
     timeout: float,
 ) -> list[dict]:
+    """Hit Arctic-Shift for the most recent ``limit`` posts mentioning
+    ``ticker`` in ``sub``. Returns a list of post dicts in the standard
+    Reddit shape (title / score / num_comments / created_utc / selftext /
+    author / subreddit).
+
+    ``query`` (Arctic-Shift's full-text search param) catches both
+    title-mention and body-mention posts — broader than title-only,
+    closer to what the sentiment analyst wants.
+
+    On any failure: log + add a structured data_warning, return [].
+    """
     qs = urlencode({
-        "q": ticker,
-        "restrict_sr": "on",
-        "sort": "new",
-        "t": "week",  # last 7 days
+        "query": ticker,         # full-text search, equivalent to PRAW's q=
+        "subreddit": sub,
         "limit": limit,
+        "sort": "desc",          # newest first
     })
-    url = _API.format(sub=sub, qs=qs)
-    req = Request(url, headers={"User-Agent": _UA, "Accept": "application/json"})
+    url = f"{_SOURCE_URL}?{qs}"
+    req = Request(
+        url,
+        headers={
+            "User-Agent": _user_agent(),
+            "Accept": "application/json",
+        },
+    )
     try:
         with urlopen(req, timeout=timeout) as resp:
             payload = json.loads(resp.read())
-    except (HTTPError, URLError, json.JSONDecodeError, TimeoutError) as exc:
-        logger.warning("Reddit fetch failed for r/%s · %s: %s", sub, ticker, exc)
+    except HTTPError as exc:
+        if exc.code == 429:
+            add_warning(
+                "arcticshift_rate_limited",
+                f"r/{sub} · {ticker}: HTTP 429 (Arctic-Shift rate limit hit)",
+            )
+        else:
+            add_warning(
+                "arcticshift_unavailable",
+                f"r/{sub} · {ticker}: HTTP {exc.code}",
+            )
+        logger.warning("Arctic-Shift fetch failed for r/%s · %s: %s", sub, ticker, exc)
         return []
-    children = (payload.get("data") or {}).get("children") or []
-    return [c.get("data", {}) for c in children if isinstance(c, dict)]
+    except (URLError, json.JSONDecodeError, TimeoutError) as exc:
+        add_warning(
+            "arcticshift_unavailable",
+            f"r/{sub} · {ticker}: {type(exc).__name__}",
+        )
+        logger.warning("Arctic-Shift fetch failed for r/%s · %s: %s", sub, ticker, exc)
+        return []
+
+    # Arctic-Shift returns {"data": [...post objects...]} — flat array,
+    # no data.children nesting like Reddit's own API. Each entry already
+    # has the fields the formatter needs.
+    posts = payload.get("data") or []
+    return [p for p in posts if isinstance(p, dict)]
 
 
 def fetch_reddit_posts(
@@ -66,8 +136,8 @@ def fetch_reddit_posts(
     """Fetch recent Reddit posts mentioning ``ticker`` across finance
     subreddits and return them as a formatted plaintext block.
 
-    ``inter_request_delay`` keeps us under Reddit's public rate limit
-    (~10 req/min per IP) even if the caller queries many subreddits.
+    ``inter_request_delay`` keeps us under any per-IP rate limit even
+    if the caller queries many subreddits in tight succession.
     """
     blocks = []
     total_posts = 0

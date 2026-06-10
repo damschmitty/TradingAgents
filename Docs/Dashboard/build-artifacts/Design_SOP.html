@@ -1,0 +1,1752 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trading Agent Dashboard — Design SOP</title>
+<meta name="viewport" content="width=1440">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@1,400&display=swap">
+<style>
+  :root {
+    /* Surfaces */
+    --paper:        oklch(98%  0.004 80);
+    --paper-deep:   oklch(96%  0.006 80);
+    --surface:      oklch(100% 0     0);
+    --surface-2:    oklch(97%  0.005 80);
+    --border:       oklch(90%  0.006 80);
+    --border-strong:oklch(82%  0.008 80);
+    --rule:         oklch(94%  0.005 80);
+
+    /* Ink */
+    --ink:          oklch(22%  0.012 70);
+    --ink-2:        oklch(38%  0.010 70);
+    --muted:        oklch(56%  0.010 70);
+    --faint:        oklch(72%  0.008 70);
+
+    /* Semantic */
+    --pos:          oklch(48%  0.11  150);
+    --pos-soft:     oklch(94%  0.04  150);
+    --neg:          oklch(50%  0.16  25);
+    --neg-soft:     oklch(94%  0.04  25);
+    --warn:         oklch(60%  0.13  70);
+    --warn-soft:    oklch(94%  0.05  80);
+    --info:         oklch(48%  0.13  245);
+    --info-soft:    oklch(94%  0.03  245);
+
+    /* Type */
+    --sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --serif: "IBM Plex Serif", ui-serif, Georgia, serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    color: var(--ink);
+    background: var(--paper);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page { max-width: 1440px; margin: 0 auto; padding: 0 64px; }
+  .num, .mono { font-family: var(--mono); font-feature-settings: "tnum" 1; }
+
+  /* ── Document chrome ─────────────────────────────────────────────── */
+  .doc-head {
+    border-bottom: 1px solid var(--border);
+    padding: 36px 0 28px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 32px;
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .doc-head h1 {
+    margin: 0;
+    font-size: 38px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .doc-head h1 em { font-family: var(--serif); font-style: italic; font-weight: 400; }
+  .doc-meta {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.7;
+  }
+  .doc-meta b { color: var(--ink); font-weight: 500; }
+
+  /* Section headers */
+  section { padding: 56px 0; border-bottom: 1px solid var(--border); }
+  section:last-of-type { border-bottom: 0; }
+  .sec-head {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 24px;
+    margin-bottom: 36px;
+    align-items: baseline;
+  }
+  .sec-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .sec-head h2 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .sec-head p {
+    grid-column: 2;
+    margin: 8px 0 0;
+    color: var(--ink-2);
+    max-width: 70ch;
+  }
+
+  /* Body prose */
+  .prose p { margin: 0 0 14px; color: var(--ink-2); max-width: 70ch; }
+  .prose strong { color: var(--ink); font-weight: 500; }
+  code, .kbd {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    background: var(--paper-deep);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 5px;
+    color: var(--ink);
+  }
+
+  /* ── Principles grid ─────────────────────────────────────────────── */
+  .principles {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+  .principle {
+    background: var(--surface);
+    padding: 20px 22px 24px;
+  }
+  .principle .n {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+  .principle h4 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+  }
+  .principle p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+
+  /* ── The hero dashboard frame ────────────────────────────────────── */
+  .frame-wrap {
+    background: var(--paper-deep);
+    border: 1px solid var(--border);
+    padding: 28px;
+    border-radius: 4px;
+    position: relative;
+  }
+  .frame-label {
+    position: absolute;
+    top: -10px;
+    left: 24px;
+    background: var(--paper);
+    padding: 0 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .browser {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.02), 0 24px 48px -24px rgba(0,0,0,0.12);
+  }
+  .browser-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .browser-bar .dots { display: flex; gap: 6px; }
+  .browser-bar .dots span {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--border-strong);
+  }
+  .browser-bar .url {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 4px 10px;
+    color: var(--ink-2);
+  }
+
+  /* ── Dashboard internals ─────────────────────────────────────────── */
+  .dash {
+    background: var(--paper);
+    padding: 28px 32px 36px;
+  }
+
+  /* App header (inside dashboard) */
+  .app-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .app-id {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+  }
+  .app-id .mark {
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    padding: 4px 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+  }
+  .app-id h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+  }
+  .app-id .sub {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .app-head .meta {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .pulse {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-2);
+  }
+  .pulse .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--pos);
+    box-shadow: 0 0 0 0 oklch(48% 0.11 150 / 0.45);
+    animation: pulseDot 2.2s ease-out infinite;
+  }
+  @keyframes pulseDot {
+    0%   { box-shadow: 0 0 0 0 oklch(48% 0.11 150 / 0.55); }
+    70%  { box-shadow: 0 0 0 8px oklch(48% 0.11 150 / 0); }
+    100% { box-shadow: 0 0 0 0 oklch(48% 0.11 150 / 0); }
+  }
+
+  /* Scorecard tiles */
+  .scorecard {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .kpi {
+    background: var(--surface);
+    padding: 18px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 96px;
+  }
+  .kpi .label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .kpi .value {
+    font-family: var(--mono);
+    font-weight: 500;
+    font-size: 28px;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    line-height: 1.05;
+  }
+  .kpi .delta {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: auto;
+  }
+  .kpi .value.pos { color: var(--pos); }
+  .kpi .value.neg { color: var(--neg); }
+  .kpi .value.warn { color: var(--warn); }
+  .delta.pos { color: var(--pos); }
+  .delta.neg { color: var(--neg); }
+  .kpi .arrow { display: inline-block; transform: translateY(-1px); }
+
+  /* Two-col body */
+  .body-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+
+  /* Card primitive */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .card-head h3 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .card-head .meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--faint);
+  }
+  .card-body { padding: 18px 20px; }
+
+  /* Narrative */
+  .narrative {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--ink);
+    margin: 0;
+    padding-right: 24px;
+  }
+  .narrative .accent { color: var(--pos); font-style: normal; font-family: var(--mono); font-weight: 500; }
+  .narrative .accent.neg { color: var(--neg); }
+  .narrative .accent.warn { color: var(--warn); }
+
+  /* Highlights list */
+  .highlights { list-style: none; padding: 0; margin: 0; }
+  .highlights li {
+    display: grid;
+    grid-template-columns: 22px 1fr;
+    gap: 6px;
+    padding: 10px 0;
+    border-bottom: 1px dashed var(--rule);
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+  .highlights li:last-child { border-bottom: 0; }
+  .highlights .tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+  .highlights b { color: var(--ink); font-weight: 500; }
+
+  /* Equity curve */
+  .equity-wrap { padding: 20px 8px 16px 8px; }
+  .equity-legend {
+    display: flex;
+    gap: 18px;
+    margin: 4px 16px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-swatch { width: 14px; height: 2px; }
+  .equity-svg { width: 100%; display: block; }
+  .equity-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+  }
+  .equity-stats .cell { background: var(--surface); padding: 12px 16px; }
+  .equity-stats .l { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+  .equity-stats .v { font-family: var(--mono); font-size: 16px; color: var(--ink); margin-top: 2px; }
+
+  /* Signal heatmap */
+  .heatmap {
+    display: grid;
+    grid-template-columns: 56px repeat(14, 1fr) 60px;
+    gap: 2px;
+    padding: 16px 18px;
+  }
+  .heat-cell {
+    aspect-ratio: 1 / 1;
+    border-radius: 2px;
+    font-family: var(--mono);
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink);
+  }
+  .heat-row-label, .heat-col-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+  }
+  .heat-row-label { justify-content: flex-end; padding-right: 6px; color: var(--ink); }
+  .heat-col-label {
+    justify-content: center;
+    height: 18px;
+    aspect-ratio: auto;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  .heat-rating {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding-left: 8px;
+  }
+  /* heat scale: 5-tier */
+  .h-5 { background: oklch(46% 0.13 150); color: var(--surface); }
+  .h-4 { background: oklch(64% 0.10 150); color: oklch(20% 0.02 150); }
+  .h-3 { background: oklch(86% 0.04 150); }
+  .h-2 { background: oklch(94% 0.02 80); color: var(--muted); }
+  .h-1 { background: var(--paper-deep); color: var(--faint); }
+  .h-skip { background: repeating-linear-gradient(45deg, var(--paper-deep), var(--paper-deep) 3px, var(--surface) 3px, var(--surface) 5px); color: var(--faint); }
+  .h-na   { background: var(--surface); border: 1px dashed var(--border); color: var(--faint); }
+
+  /* Holdings table */
+  table.tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  table.tbl thead th {
+    text-align: left;
+    font-weight: 500;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  table.tbl th.num, table.tbl td.num { text-align: right; }
+  table.tbl tbody td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--rule);
+    color: var(--ink);
+  }
+  table.tbl tbody tr:last-child td { border-bottom: 0; }
+  .ticker { font-weight: 600; letter-spacing: 0.02em; color: var(--ink); }
+  .bar-cell { padding: 11px 14px !important; min-width: 90px; }
+  .pct-bar {
+    position: relative;
+    height: 6px;
+    background: var(--paper-deep);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+  .pct-bar > span {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    background: var(--ink-2);
+    opacity: 0.7;
+  }
+  .rating-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .rating-chip .sw {
+    width: 10px; height: 10px; border-radius: 2px;
+  }
+  .pos-pl  { color: var(--pos); }
+  .neg-pl  { color: var(--neg); }
+
+  /* Skip taxonomy / cost panel */
+  .col-stack { display: flex; flex-direction: column; gap: 24px; }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 9px 0;
+    border-bottom: 1px dashed var(--rule);
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .stat-row:last-child { border-bottom: 0; }
+  .stat-row .k { color: var(--ink-2); }
+  .stat-row .v { color: var(--ink); }
+  .stack-bar {
+    display: flex;
+    width: 100%;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: var(--paper-deep);
+    margin: 4px 0 12px;
+  }
+  .stack-bar > span { display: block; height: 100%; }
+  .stack-legend {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-2);
+  }
+  .stack-legend .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .stack-legend .lbl { display: inline-flex; align-items: center; gap: 6px; }
+  .stack-legend .sw { width: 10px; height: 10px; border-radius: 2px; }
+
+  /* Orders ribbon */
+  .orders {
+    display: flex;
+    overflow: hidden;
+    border-top: 1px solid var(--rule);
+  }
+  .order-card {
+    flex: 1;
+    padding: 14px 16px;
+    border-right: 1px solid var(--rule);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .order-card:last-child { border-right: 0; }
+  .order-card .when { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.06em; }
+  .order-card .what { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+  .order-card .why { font-size: 12px; color: var(--ink-2); }
+  .order-buy .what  { color: var(--pos); }
+  .order-sell .what { color: var(--neg); }
+  .order-skip .what { color: var(--muted); }
+
+  /* Ops strip */
+  .ops {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+  .ops .cell {
+    background: var(--surface);
+    padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .ops .l { font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
+  .ops .v { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+  .ops .v .ok { color: var(--pos); }
+  .ops .v .warn { color: var(--warn); }
+
+  /* Alerts ribbon */
+  .ribbon {
+    background: var(--warn-soft);
+    border: 1px solid oklch(86% 0.06 80);
+    border-left: 3px solid var(--warn);
+    padding: 12px 16px;
+    display: flex;
+    gap: 16px;
+    align-items: baseline;
+    margin-bottom: 20px;
+  }
+  .ribbon .tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--warn);
+  }
+  .ribbon .msg { font-size: 13px; color: var(--ink); }
+  .ribbon .msg b { font-weight: 500; }
+
+  /* ── Tokens ───────────────────────────────────────────────────────── */
+  .swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  .swatch {
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .swatch .chip { height: 88px; border-bottom: 1px solid var(--border); }
+  .swatch .info {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .swatch .name {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink);
+  }
+  .swatch .val {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .swatch .role {
+    font-size: 11px;
+    color: var(--ink-2);
+    margin-top: 4px;
+  }
+
+  .type-grid {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 0;
+    border: 1px solid var(--border);
+  }
+  .type-grid .row {
+    display: contents;
+  }
+  .type-grid .row > * {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .type-grid .row:last-child > * { border-bottom: 0; }
+  .type-grid .meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-right: 1px solid var(--border);
+    line-height: 1.55;
+  }
+  .type-grid .meta b { display: block; color: var(--ink); font-weight: 500; margin-bottom: 4px; }
+  .type-sample { background: var(--surface); color: var(--ink); }
+
+  /* Anatomy callouts */
+  .anatomy {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 24px;
+    align-items: start;
+  }
+  .anatomy + .anatomy { margin-top: 40px; }
+  .anatomy h3 {
+    margin: 0 0 6px;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+  }
+  .anatomy .desc { color: var(--ink-2); margin: 0 0 14px; max-width: 60ch; }
+  .spec-list {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 16px 18px;
+    list-style: none;
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--ink-2);
+  }
+  .spec-list li { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 2px 0; }
+  .spec-list li b { color: var(--muted); font-weight: 400; }
+  .spec-list li span { color: var(--ink); }
+
+  .demo {
+    background: var(--paper-deep);
+    border: 1px solid var(--border);
+    padding: 22px;
+    overflow: hidden;
+  }
+
+  /* States gallery */
+  .state-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  .state {
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .state .label {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .state .body { padding: 18px 20px; }
+
+  /* Implementation rules */
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .rule-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px 22px;
+  }
+  .rule-block h4 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    letter-spacing: -0.005em;
+  }
+  .rule-block ul { margin: 0; padding-left: 18px; }
+  .rule-block li { padding: 4px 0; color: var(--ink-2); font-size: 13px; line-height: 1.55; }
+  .rule-block li code { font-size: 12px; }
+
+  /* Footer */
+  .doc-foot {
+    padding: 28px 0 56px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Generic small bits */
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    color: var(--ink-2);
+  }
+  .pill.ok { color: var(--pos); border-color: oklch(80% 0.06 150); }
+  .pill.bad { color: var(--neg); border-color: oklch(80% 0.08 25); }
+  .pill.warn { color: var(--warn); border-color: oklch(80% 0.08 80); }
+
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <!-- ════════════════════ COVER ════════════════════ -->
+  <header class="doc-head">
+    <div>
+      <div class="eyebrow">Design SOP · v1.0 · for implementation by Claude Code</div>
+      <h1>Trading Agent Dashboard <em>— monitoring shell</em></h1>
+    </div>
+    <div class="doc-meta">
+      <div><b>SCOPE</b> &nbsp; single-user internal tool</div>
+      <div><b>SURFACE</b> &nbsp; /dashboard (FastAPI + Jinja + HTMX)</div>
+      <div><b>WIDTH</b> &nbsp; 1280–1600 desktop, no mobile</div>
+      <div><b>REFRESH</b> &nbsp; 60s soft poll · daily 15:30 ET rebuild</div>
+    </div>
+  </header>
+
+  <!-- ════════════════════ PRINCIPLES ════════════════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="sec-tag">00 · PRINCIPLES</div>
+      <div>
+        <h2>What this dashboard is, and isn't.</h2>
+        <p>Edison opens this once a day, between meetings. It must answer three questions in under ten seconds: <strong>making money? LLM any good? system healthy?</strong> Anything that doesn't directly serve those questions is decoration and should be removed.</p>
+      </div>
+    </div>
+
+    <div class="principles">
+      <div class="principle">
+        <div class="n">01</div>
+        <h4>Numbers first, chrome last.</h4>
+        <p>Tabular monospace numerals (<code>font-feature-settings: "tnum"</code>) on every figure. Reduce padding, borders and labels to the floor. The data is the design.</p>
+      </div>
+      <div class="principle">
+        <div class="n">02</div>
+        <h4>Color carries meaning.</h4>
+        <p>Green = realised gain. Rust = realised loss. Amber = caution / non-blocking alert. Slate-blue = info. Never decorative. No gradients, no accent backgrounds on cards.</p>
+      </div>
+      <div class="principle">
+        <div class="n">03</div>
+        <h4>One source of truth per number.</h4>
+        <p>If a figure appears twice on the page (e.g. day P&amp;L), it derives from the same field of <code>latest.json</code>. No client-side recomputation. The artifact is canonical.</p>
+      </div>
+      <div class="principle">
+        <div class="n">04</div>
+        <h4>Degrade visibly, not silently.</h4>
+        <p>Missing narrative, stale data, failed run, no benchmark price — every degraded state has a defined empty/error treatment in §6. Never render a blank or fake-zero panel.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════ HERO MOCKUP ════════════════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="sec-tag">01 · CANONICAL VIEW</div>
+      <div>
+        <h2>The dashboard at 1440px.</h2>
+        <p>This is the reference rendering for a healthy run. Use it as the pixel-fidelity target. Panel order and weights are deliberate: scorecard → narrative → highlights → equity curve → signal grid → holdings → orders → ops.</p>
+      </div>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame-label">/dashboard — healthy run, 26 May 2026, 15:34 ET</div>
+      <div class="browser">
+        <div class="browser-bar">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <div class="url">localhost:8000/dashboard</div>
+          <span>HTMX · poll 60s</span>
+        </div>
+
+        <div class="dash" id="dash-canon">
+
+          <!-- App head -->
+          <div class="app-head">
+            <div class="app-id">
+              <span class="mark">TA</span>
+              <h1>Trading Agent</h1>
+              <span class="sub">· paper · Alpaca · 6-ticker watchlist</span>
+            </div>
+            <div class="meta">
+              <span class="pulse"><span class="dot"></span> service healthy</span>
+              <span>last run <b style="color:var(--ink)">15:30:08 ET</b> · today</span>
+              <span>next run <b style="color:var(--ink)">15:30 ET</b> · 27 May</span>
+            </div>
+          </div>
+
+          <!-- Scorecard -->
+          <div class="scorecard" id="scorecard-canon">
+            <div class="kpi">
+              <div class="label">Portfolio</div>
+              <div class="value">$98,981</div>
+              <div class="delta neg">−$1,019 since inception · −1.02%</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Today's P&amp;L</div>
+              <div class="value pos">+$214</div>
+              <div class="delta pos">+0.22% · vs SPY +0.18%</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Deployed</div>
+              <div class="value">90%</div>
+              <div class="delta">$9,832 cash · 5 positions</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Signals today</div>
+              <div class="value warn">12 BUY · 0 SELL</div>
+              <div class="delta">5 acted · 7 skipped</div>
+            </div>
+            <div class="kpi">
+              <div class="label">LLM cost today</div>
+              <div class="value">$1.84</div>
+              <div class="delta">7-day avg $1.71 · cum $24.39</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Run health</div>
+              <div class="value pos">14 / 14</div>
+              <div class="delta">consecutive successful runs</div>
+            </div>
+          </div>
+
+          <!-- Body grid: narrative+highlights / equity-stats -->
+          <div class="body-grid">
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Narrative — what changed today</h3>
+                <span class="meta">generated 15:34:11 ET · gpt-4o-mini · $0.003</span>
+              </div>
+              <div class="card-body">
+                <p class="narrative">
+                  The portfolio gained <span class="accent">+0.22%</span> against SPY's <span class="accent">+0.18%</span>, narrowly outperforming the benchmark for the third session running. The agent issued <span class="accent warn">12 BUY ratings and zero SELL ratings</span> — the second consecutive run with no defensive signal, a pattern worth watching. Five orders filled; seven were skipped on the <span class="accent">cash floor</span> guard, which is now the dominant skip reason this week. Largest contributor today was NVDA at <span class="accent">+$148</span>; largest drag was TSLA at <span class="accent neg">−$41</span>. No earnings or material price moves outside one-sigma on any held name.
+                </p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>Highlights</h3>
+                <span class="meta">6 rules · 4 fired</span>
+              </div>
+              <div class="card-body" style="padding-top:6px; padding-bottom:6px;">
+                <ul class="highlights">
+                  <li><span class="tag">BIAS</span><span><b>12/12 BUY ratings</b> for the second run running. No SELL in 4 sessions — possible directional bias.</span></li>
+                  <li><span class="tag">FLOW</span><span><b>Cash floor</b> blocked 7 of 12 signals today; dominant skip reason in the trailing 7d (61%).</span></li>
+                  <li><span class="tag">DRAG</span><span><b>TSLA −1.4% MTD</b> is the largest contributor to drawdown; rating has been HOLD-or-below since 19 May.</span></li>
+                  <li><span class="tag">COST</span><span><b>$1.84 today</b> — within 8% of the 7-day average; no spike.</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Equity curve full width -->
+          <div class="card" style="margin-bottom:24px;">
+            <div class="card-head">
+              <h3>Equity curve — inception to date (35 sessions)</h3>
+              <span class="meta">benchmarks via yfinance · daily close</span>
+            </div>
+            <div class="equity-wrap">
+              <div class="equity-legend">
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--ink)"></span> Portfolio</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--info); height:1px; border-top:1px dashed var(--info)"></span> SPY benchmark</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--muted); height:1px; border-top:1px dashed var(--muted)"></span> Equal-weight buy-and-hold</span>
+              </div>
+              <svg class="equity-svg" viewBox="0 0 1200 260" preserveAspectRatio="none" aria-hidden="true">
+                <!-- gridlines -->
+                <g stroke="oklch(94% 0.005 80)" stroke-width="1">
+                  <line x1="40" y1="40"  x2="1180" y2="40"/>
+                  <line x1="40" y1="100" x2="1180" y2="100"/>
+                  <line x1="40" y1="160" x2="1180" y2="160"/>
+                  <line x1="40" y1="220" x2="1180" y2="220"/>
+                </g>
+                <!-- baseline (inception = 100k) -->
+                <line x1="40" y1="130" x2="1180" y2="130" stroke="oklch(80% 0.006 80)" stroke-dasharray="2 4"/>
+                <!-- y labels -->
+                <g font-family="IBM Plex Mono" font-size="10" fill="oklch(56% 0.01 70)">
+                  <text x="6" y="44">+2%</text>
+                  <text x="6" y="104">+1%</text>
+                  <text x="6" y="164">−1%</text>
+                  <text x="6" y="224">−2%</text>
+                  <text x="6" y="134" fill="oklch(38% 0.01 70)">0</text>
+                </g>
+                <!-- x labels -->
+                <g font-family="IBM Plex Mono" font-size="10" fill="oklch(56% 0.01 70)">
+                  <text x="40"   y="252">Apr 22</text>
+                  <text x="280"  y="252">Apr 29</text>
+                  <text x="520"  y="252">May 06</text>
+                  <text x="760"  y="252">May 13</text>
+                  <text x="1000" y="252">May 20</text>
+                  <text x="1140" y="252">May 27</text>
+                </g>
+                <!-- equal-weight (gray dashed) -->
+                <polyline fill="none" stroke="oklch(56% 0.01 70)" stroke-width="1.2" stroke-dasharray="3 3"
+                  points="40,130 120,124 200,128 280,118 360,112 440,118 520,108 600,114 680,106 760,110 840,116 920,108 1000,102 1080,110 1180,114"/>
+                <!-- SPY (blue dashed) -->
+                <polyline fill="none" stroke="oklch(48% 0.13 245)" stroke-width="1.4" stroke-dasharray="4 4"
+                  points="40,130 120,128 200,124 280,120 360,118 440,122 520,116 600,118 680,114 760,116 840,112 920,108 1000,110 1080,114 1180,118"/>
+                <!-- Portfolio (ink solid) — dips slightly below inception -->
+                <polyline fill="none" stroke="oklch(22% 0.012 70)" stroke-width="2"
+                  points="40,130 120,134 200,140 280,148 360,154 440,162 520,158 600,150 680,156 760,148 840,144 920,150 1000,146 1080,140 1180,142"/>
+                <!-- end dot -->
+                <circle cx="1180" cy="142" r="3.5" fill="oklch(22% 0.012 70)"/>
+                <text x="1100" y="138" font-family="IBM Plex Mono" font-size="10" fill="oklch(22% 0.012 70)">−1.02%</text>
+              </svg>
+              <div class="equity-stats">
+                <div class="cell"><div class="l">Best session</div><div class="v pos-pl">+0.84% &nbsp;<span style="color:var(--muted)">14 May</span></div></div>
+                <div class="cell"><div class="l">Worst session</div><div class="v neg-pl">−0.91% &nbsp;<span style="color:var(--muted)">06 May</span></div></div>
+                <div class="cell"><div class="l">Max drawdown</div><div class="v neg-pl">−1.84% &nbsp;<span style="color:var(--muted)">peak 08 May → trough 13 May</span></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Signal heatmap -->
+          <div class="card" style="margin-bottom:24px;">
+            <div class="card-head">
+              <h3>Signal grid — 5-tier rating per ticker, last 14 sessions</h3>
+              <span class="meta">source: trading_memory.md · ▣ skipped · — no rating</span>
+            </div>
+            <div class="heatmap">
+              <!-- header row -->
+              <div></div>
+              <div class="heat-col-label">M 05</div>
+              <div class="heat-col-label">T 06</div>
+              <div class="heat-col-label">W 07</div>
+              <div class="heat-col-label">R 08</div>
+              <div class="heat-col-label">F 09</div>
+              <div class="heat-col-label">M 12</div>
+              <div class="heat-col-label">T 13</div>
+              <div class="heat-col-label">W 14</div>
+              <div class="heat-col-label">R 15</div>
+              <div class="heat-col-label">F 16</div>
+              <div class="heat-col-label">M 19</div>
+              <div class="heat-col-label">T 20</div>
+              <div class="heat-col-label">W 21</div>
+              <div class="heat-col-label">T 26</div>
+              <div class="heat-col-label" style="color:var(--ink); font-weight:500;">avg</div>
+
+              <!-- NVDA -->
+              <div class="heat-row-label">NVDA</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-5">5</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-skip">▣</div>
+              <div class="heat-cell h-5">5</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-5">5</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-5">5</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-5">5</div>
+              <div class="heat-rating">4.4</div>
+
+              <!-- AAPL -->
+              <div class="heat-row-label">AAPL</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-skip">▣</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-rating">3.5</div>
+
+              <!-- MSFT -->
+              <div class="heat-row-label">MSFT</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-rating">3.8</div>
+
+              <!-- GOOGL -->
+              <div class="heat-row-label">GOOGL</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-skip">▣</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-rating">2.9</div>
+
+              <!-- TSLA -->
+              <div class="heat-row-label">TSLA</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-1">1</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-1">1</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-1">1</div>
+              <div class="heat-cell h-2">2</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-rating">2.0</div>
+
+              <!-- AMZN -->
+              <div class="heat-row-label">AMZN</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-skip">▣</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-3">3</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-cell h-4">4</div>
+              <div class="heat-rating">3.7</div>
+            </div>
+          </div>
+
+          <!-- Holdings + skip taxonomy / cost rollup -->
+          <div class="body-grid">
+            <div class="card">
+              <div class="card-head">
+                <h3>Holdings</h3>
+                <span class="meta">marked at last close · paper</span>
+              </div>
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Ticker</th>
+                    <th class="num">Qty</th>
+                    <th class="num">Avg cost</th>
+                    <th class="num">Last</th>
+                    <th class="num">Mkt value</th>
+                    <th class="num">Day P&amp;L</th>
+                    <th class="num">Total P&amp;L</th>
+                    <th>Weight</th>
+                    <th>Latest signal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="ticker">NVDA</span></td>
+                    <td class="num">42</td>
+                    <td class="num">418.20</td>
+                    <td class="num">441.86</td>
+                    <td class="num">18,558</td>
+                    <td class="num pos-pl">+148.20</td>
+                    <td class="num pos-pl">+993.72</td>
+                    <td class="bar-cell"><div class="pct-bar"><span style="width:62%; background:var(--ink-2)"></span></div><span style="font-size:11px; color:var(--muted)">20.8%</span></td>
+                    <td><span class="rating-chip"><span class="sw h-5"></span>5 · BUY</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="ticker">MSFT</span></td>
+                    <td class="num">38</td>
+                    <td class="num">410.05</td>
+                    <td class="num">412.40</td>
+                    <td class="num">15,671</td>
+                    <td class="num pos-pl">+38.00</td>
+                    <td class="num pos-pl">+89.30</td>
+                    <td class="bar-cell"><div class="pct-bar"><span style="width:53%"></span></div><span style="font-size:11px; color:var(--muted)">17.6%</span></td>
+                    <td><span class="rating-chip"><span class="sw h-4"></span>4 · BUY</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="ticker">AMZN</span></td>
+                    <td class="num">62</td>
+                    <td class="num">202.71</td>
+                    <td class="num">204.10</td>
+                    <td class="num">12,654</td>
+                    <td class="num pos-pl">+62.00</td>
+                    <td class="num pos-pl">+86.18</td>
+                    <td class="bar-cell"><div class="pct-bar"><span style="width:43%"></span></div><span style="font-size:11px; color:var(--muted)">14.2%</span></td>
+                    <td><span class="rating-chip"><span class="sw h-4"></span>4 · BUY</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="ticker">AAPL</span></td>
+                    <td class="num">55</td>
+                    <td class="num">189.40</td>
+                    <td class="num">191.22</td>
+                    <td class="num">10,517</td>
+                    <td class="num pos-pl">+11.00</td>
+                    <td class="num pos-pl">+100.10</td>
+                    <td class="bar-cell"><div class="pct-bar"><span style="width:36%"></span></div><span style="font-size:11px; color:var(--muted)">11.8%</span></td>
+                    <td><span class="rating-chip"><span class="sw h-4"></span>4 · BUY</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="ticker">TSLA</span></td>
+                    <td class="num">14</td>
+                    <td class="num">258.10</td>
+                    <td class="num">255.18</td>
+                    <td class="num">3,573</td>
+                    <td class="num neg-pl">−41.04</td>
+                    <td class="num neg-pl">−40.88</td>
+                    <td class="bar-cell"><div class="pct-bar"><span style="width:12%; background:var(--neg)"></span></div><span style="font-size:11px; color:var(--muted)">4.0%</span></td>
+                    <td><span class="rating-chip"><span class="sw h-3"></span>3 · HOLD</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="ticker">GOOGL</span></td>
+                    <td class="num">0</td>
+                    <td class="num">—</td>
+                    <td class="num">172.40</td>
+                    <td class="num">0</td>
+                    <td class="num" style="color:var(--muted)">—</td>
+                    <td class="num" style="color:var(--muted)">—</td>
+                    <td class="bar-cell"><div class="pct-bar"><span style="width:0%"></span></div><span style="font-size:11px; color:var(--muted)">0.0%</span></td>
+                    <td><span class="rating-chip"><span class="sw h-3"></span>3 · HOLD</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="col-stack">
+              <div class="card">
+                <div class="card-head">
+                  <h3>Skip reasons · trailing 7d</h3>
+                  <span class="meta">23 skips of 84 signals · 27%</span>
+                </div>
+                <div class="card-body">
+                  <div class="stack-bar">
+                    <span style="width:61%; background:oklch(48% 0.13 245)"></span>
+                    <span style="width:22%; background:oklch(60% 0.13 70)"></span>
+                    <span style="width:13%; background:oklch(56% 0.06 70)"></span>
+                    <span style="width:4%;  background:oklch(72% 0.008 70)"></span>
+                  </div>
+                  <div class="stack-legend">
+                    <div class="row"><span class="lbl"><span class="sw" style="background:oklch(48% 0.13 245)"></span>cash floor</span><span>61%</span></div>
+                    <div class="row"><span class="lbl"><span class="sw" style="background:oklch(60% 0.13 70)"></span>position cap</span><span>22%</span></div>
+                    <div class="row"><span class="lbl"><span class="sw" style="background:oklch(56% 0.06 70)"></span>spread guard</span><span>13%</span></div>
+                    <div class="row"><span class="lbl"><span class="sw" style="background:oklch(72% 0.008 70)"></span>other</span><span>4%</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h3>LLM cost rollup</h3>
+                  <span class="meta">from state/llm_usage.jsonl</span>
+                </div>
+                <div class="card-body">
+                  <div class="stat-row"><span class="k">Today</span><span class="v">$1.84 &nbsp;<span style="color:var(--muted)">· 64,210 tok</span></span></div>
+                  <div class="stat-row"><span class="k">7-day avg</span><span class="v">$1.71</span></div>
+                  <div class="stat-row"><span class="k">30-day cum</span><span class="v">$48.27</span></div>
+                  <div class="stat-row"><span class="k">Since inception</span><span class="v">$24.39</span></div>
+                  <div class="stat-row"><span class="k">Top model</span><span class="v">gpt-4o-mini · 71%</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Today's orders strip -->
+          <div class="card" style="margin-top:24px;">
+            <div class="card-head">
+              <h3>Today's actions — 5 fills · 7 skips</h3>
+              <span class="meta">15:30:08 → 15:30:21 ET</span>
+            </div>
+            <div class="orders">
+              <div class="order-card order-buy">
+                <span class="when">15:30:09</span>
+                <span class="what">BUY 6 NVDA @ 441.86</span>
+                <span class="why">rating 5 · acted</span>
+              </div>
+              <div class="order-card order-buy">
+                <span class="when">15:30:11</span>
+                <span class="what">BUY 4 MSFT @ 412.40</span>
+                <span class="why">rating 4 · acted</span>
+              </div>
+              <div class="order-card order-buy">
+                <span class="when">15:30:13</span>
+                <span class="what">BUY 8 AMZN @ 204.10</span>
+                <span class="why">rating 4 · acted</span>
+              </div>
+              <div class="order-card order-buy">
+                <span class="when">15:30:15</span>
+                <span class="what">BUY 4 AAPL @ 191.22</span>
+                <span class="why">rating 4 · acted</span>
+              </div>
+              <div class="order-card order-skip">
+                <span class="when">15:30:17</span>
+                <span class="what">SKIP TSLA · BUY 3</span>
+                <span class="why">cash floor · &lt; $5k reserve</span>
+              </div>
+              <div class="order-card order-skip">
+                <span class="when">15:30:19</span>
+                <span class="what">SKIP GOOGL · BUY 3</span>
+                <span class="why">cash floor</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ops strip -->
+          <div style="margin-top:24px;">
+            <div class="card-head" style="border:0; padding-left:0;">
+              <h3>Operations</h3>
+              <span class="meta">from /status · safety_state.json · last 14 runs</span>
+            </div>
+            <div class="ops">
+              <div class="cell"><span class="l">FastAPI</span><span class="v"><span class="ok">● up</span> · 0.21s p50</span></div>
+              <div class="cell"><span class="l">Alpaca paper</span><span class="v"><span class="ok">● connected</span></span></div>
+              <div class="cell"><span class="l">Memory log</span><span class="v">fresh · 26 May 15:30</span></div>
+              <div class="cell"><span class="l">Safety guards</span><span class="v"><span class="ok">● all green</span></span></div>
+              <div class="cell"><span class="l">Scheduled job</span><span class="v">cron · APScheduler</span></div>
+              <div class="cell"><span class="l">Artifact age</span><span class="v">4m 12s</span></div>
+            </div>
+          </div>
+
+        </div><!-- /dash -->
+      </div><!-- /browser -->
+    </div><!-- /frame-wrap -->
+  </section>
+
+  <!-- ════════════════════ TOKENS ════════════════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="sec-tag">02 · TOKENS</div>
+      <div>
+        <h2>Color, type, spacing.</h2>
+        <p>Codify these as CSS custom properties on <code>:root</code>. Every component value below references a token; never hard-code a hex or pixel literal in a component file.</p>
+      </div>
+    </div>
+
+    <h3 style="font-size:14px; font-weight:500; margin: 0 0 14px; color:var(--muted); font-family:var(--mono); letter-spacing:0.06em; text-transform:uppercase;">Surfaces &amp; ink</h3>
+    <div class="swatch-grid" style="margin-bottom:24px;">
+      <div class="swatch"><div class="chip" style="background:var(--paper)"></div><div class="info"><span class="name">--paper</span><span class="val">oklch(98% 0.004 80)</span><span class="role">Page background</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--paper-deep); border-bottom-color:var(--border-strong)"></div><div class="info"><span class="name">--paper-deep</span><span class="val">oklch(96% 0.006 80)</span><span class="role">Frame wells, subtle wells</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--surface); border-bottom-color:var(--border-strong)"></div><div class="info"><span class="name">--surface</span><span class="val">oklch(100% 0 0)</span><span class="role">Cards, tables, KPIs</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--surface-2)"></div><div class="info"><span class="name">--surface-2</span><span class="val">oklch(97% 0.005 80)</span><span class="role">Table headers, browser chrome</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--ink)"></div><div class="info"><span class="name">--ink</span><span class="val">oklch(22% 0.012 70)</span><span class="role">Primary text, primary curve</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--ink-2)"></div><div class="info"><span class="name">--ink-2</span><span class="val">oklch(38% 0.010 70)</span><span class="role">Secondary text</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--muted)"></div><div class="info"><span class="name">--muted</span><span class="val">oklch(56% 0.010 70)</span><span class="role">Labels, meta, captions</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--border-strong)"></div><div class="info"><span class="name">--border-strong</span><span class="val">oklch(82% 0.008 80)</span><span class="role">Outer frame, browser bezel</span></div></div>
+    </div>
+
+    <h3 style="font-size:14px; font-weight:500; margin: 0 0 14px; color:var(--muted); font-family:var(--mono); letter-spacing:0.06em; text-transform:uppercase;">Semantic</h3>
+    <div class="swatch-grid" style="margin-bottom:24px;">
+      <div class="swatch"><div class="chip" style="background:var(--pos)"></div><div class="info"><span class="name">--pos</span><span class="val">oklch(48% 0.11 150)</span><span class="role">Positive P&amp;L, healthy state, BUY-acted</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--neg)"></div><div class="info"><span class="name">--neg</span><span class="val">oklch(50% 0.16 25)</span><span class="role">Negative P&amp;L, failed state, SELL</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--warn)"></div><div class="info"><span class="name">--warn</span><span class="val">oklch(60% 0.13 70)</span><span class="role">Alerts, caution flags, bias warnings</span></div></div>
+      <div class="swatch"><div class="chip" style="background:var(--info)"></div><div class="info"><span class="name">--info</span><span class="val">oklch(48% 0.13 245)</span><span class="role">Benchmark line, links, neutral emphasis</span></div></div>
+    </div>
+
+    <h3 style="font-size:14px; font-weight:500; margin: 0 0 14px; color:var(--muted); font-family:var(--mono); letter-spacing:0.06em; text-transform:uppercase;">Heatmap scale (5-tier rating)</h3>
+    <div class="swatch-grid" style="grid-template-columns:repeat(5,1fr); margin-bottom:32px;">
+      <div class="swatch"><div class="chip h-5" style="height:64px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:20px;">5</div><div class="info"><span class="name">.h-5</span><span class="val">oklch(46% 0.13 150)</span><span class="role">Strong BUY</span></div></div>
+      <div class="swatch"><div class="chip h-4" style="height:64px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:20px;">4</div><div class="info"><span class="name">.h-4</span><span class="val">oklch(64% 0.10 150)</span><span class="role">BUY</span></div></div>
+      <div class="swatch"><div class="chip h-3" style="height:64px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:20px;">3</div><div class="info"><span class="name">.h-3</span><span class="val">oklch(86% 0.04 150)</span><span class="role">HOLD</span></div></div>
+      <div class="swatch"><div class="chip h-2" style="height:64px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:20px; color:var(--muted);">2</div><div class="info"><span class="name">.h-2</span><span class="val">oklch(94% 0.02 80)</span><span class="role">REDUCE</span></div></div>
+      <div class="swatch"><div class="chip h-1" style="height:64px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:20px; color:var(--faint);">1</div><div class="info"><span class="name">.h-1</span><span class="val">oklch(96% 0.006 80)</span><span class="role">AVOID / weak SELL</span></div></div>
+    </div>
+
+    <h3 style="font-size:14px; font-weight:500; margin: 0 0 14px; color:var(--muted); font-family:var(--mono); letter-spacing:0.06em; text-transform:uppercase;">Type</h3>
+    <div class="type-grid">
+      <div class="row">
+        <div class="meta"><b>Display</b>Plex Sans 500 · 38/1.1 · −0.02em<br>cover &amp; page H1 only</div>
+        <div class="type-sample" style="font-family:var(--sans); font-weight:500; font-size:38px; letter-spacing:-0.02em; line-height:1.1;">Trading Agent Dashboard</div>
+      </div>
+      <div class="row">
+        <div class="meta"><b>Section / H2</b>Plex Sans 500 · 24/1.2 · −0.01em</div>
+        <div class="type-sample" style="font-family:var(--sans); font-weight:500; font-size:24px; letter-spacing:-0.01em;">The dashboard at 1440px.</div>
+      </div>
+      <div class="row">
+        <div class="meta"><b>Panel title</b>Plex Mono 500 · 12 · 0.06em tracking · UPPER<br>Every <code>.card-head h3</code></div>
+        <div class="type-sample" style="font-family:var(--mono); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);">Narrative — what changed today</div>
+      </div>
+      <div class="row">
+        <div class="meta"><b>KPI value</b>Plex Mono 500 · 28 · tnum</div>
+        <div class="type-sample" style="font-family:var(--mono); font-weight:500; font-size:28px; letter-spacing:-0.01em;">$98,981 &nbsp;<span style="color:var(--pos)">+$214</span> &nbsp;<span style="color:var(--neg)">−1.02%</span></div>
+      </div>
+      <div class="row">
+        <div class="meta"><b>Body / prose</b>Plex Sans 400 · 14/1.5</div>
+        <div class="type-sample" style="font-family:var(--sans); font-size:14px; line-height:1.5;">Twelve consecutive BUY ratings is a possible directional bias — flag it as a watch item, not a fault.</div>
+      </div>
+      <div class="row">
+        <div class="meta"><b>Narrative (display prose)</b>Plex Serif italic 400 · 17/1.55<br>Only used in the narrative card. Accented figures swap back to Plex Mono.</div>
+        <div class="type-sample" style="font-family:var(--serif); font-style:italic; font-size:17px; line-height:1.55;">The portfolio gained <span style="font-family:var(--mono); font-style:normal; color:var(--pos);">+0.22%</span> against SPY's <span style="font-family:var(--mono); font-style:normal; color:var(--pos);">+0.18%</span>, narrowly outperforming.</div>
+      </div>
+      <div class="row">
+        <div class="meta"><b>Data / tabular</b>Plex Mono 400 · 12.5 · tnum<br>All numbers everywhere. Always right-aligned in tables.</div>
+        <div class="type-sample" style="font-family:var(--mono); font-size:12.5px; font-variant-numeric:tabular-nums;">18,558.32 &nbsp; +148.20 &nbsp; 20.8% &nbsp; 441.86 &nbsp; 15:30:08</div>
+      </div>
+      <div class="row">
+        <div class="meta"><b>Meta / caption</b>Plex Mono 400 · 11 · 0.06em · UPPER<br>Card meta, ops labels, table headers.</div>
+        <div class="type-sample" style="font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);">generated 15:34:11 ET · gpt-4o-mini · $0.003</div>
+      </div>
+    </div>
+
+    <h3 style="font-size:14px; font-weight:500; margin: 32px 0 14px; color:var(--muted); font-family:var(--mono); letter-spacing:0.06em; text-transform:uppercase;">Spacing &amp; radii</h3>
+    <div class="prose">
+      <p><strong>Spacing scale</strong> — <code>4 · 8 · 12 · 16 · 20 · 24 · 32 · 48 · 64</code>. Use only these. Card padding is <code>16 / 20</code> (head/body). Section vertical rhythm is <code>56</code>. Page gutter is <code>32–64</code>.</p>
+      <p><strong>Borders</strong> — always <code>1px solid var(--border)</code>. Heavier <code>--border-strong</code> only on the outer browser bezel. No drop shadows except the page-level one on the browser frame.</p>
+      <p><strong>Radius</strong> — <code>0</code> on cards, KPIs, tables, heatmap container. <code>2px</code> on heat cells, pills, swatches. <code>3px</code> on code blocks and the URL input. <code>6px</code> only on the browser frame. <strong>Never round large containers.</strong> The shape language is rectilinear.</p>
+      <p><strong>Motion</strong> — none, except the service-health pulse (2.2s ease-out infinite) and an HTMX-driven opacity fade on the polling fragment (120ms). Do not animate value changes; flicker is a feature here, it confirms the poll.</p>
+    </div>
+  </section>
+
+  <!-- ════════════════════ COMPONENT ANATOMY ════════════════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="sec-tag">03 · COMPONENT ANATOMY</div>
+      <div>
+        <h2>Each panel, decomposed.</h2>
+        <p>Templates map 1:1 to the partials in <code>trading_experiment/dashboard/templates/</code>. Every spec below corresponds to one Jinja file. Build them in this order.</p>
+      </div>
+    </div>
+
+    <!-- Scorecard -->
+    <div class="anatomy">
+      <div>
+        <h3>1 · Scorecard <code>_scorecard.html</code></h3>
+        <p class="desc">Six fixed KPI tiles in a single row. This is the answer to "is it making money / healthy?" — every other panel exists to explain a number here. Tiles do not reflow; on widths &lt;1280px the grid stays 6-up and scales down.</p>
+        <ul class="spec-list">
+          <li><b>Layout</b><span>grid-template-columns: repeat(6, 1fr); gap: 1px on border</span></li>
+          <li><b>Tile</b><span>96px min-height · padding 18 20 · column flex · gap 6</span></li>
+          <li><b>Label</b><span>Plex Mono 11 · 0.06em · UPPER · --muted</span></li>
+          <li><b>Value</b><span>Plex Mono 500 · 28 · tnum · color by sign</span></li>
+          <li><b>Delta</b><span>Plex Mono 12 · --muted · pushed to bottom (margin-top:auto)</span></li>
+          <li><b>Sign rule</b><span>Apply .pos/.neg/.warn class to value AND delta when the field is signed</span></li>
+          <li><b>Tiles, fixed order</b><span>Portfolio · Day P&amp;L · Deployed · Signals · LLM cost · Run health</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <div class="scorecard" style="grid-template-columns:1fr 1fr;">
+          <div class="kpi"><div class="label">Today's P&amp;L</div><div class="value pos">+$214</div><div class="delta pos">+0.22% · vs SPY +0.18%</div></div>
+          <div class="kpi"><div class="label">Run health</div><div class="value pos">14 / 14</div><div class="delta">consecutive successful runs</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Narrative -->
+    <div class="anatomy">
+      <div>
+        <h3>2 · Narrative <code>_narrative.html</code></h3>
+        <p class="desc">Single paragraph from the LLM. The <em>only</em> place serif italic appears — this visually marks "this is generated text, treat with care." Numerical figures inside the paragraph switch back to Plex Mono and inherit semantic color.</p>
+        <ul class="spec-list">
+          <li><b>Type</b><span>Plex Serif italic 400 · 17/1.55 · --ink</span></li>
+          <li><b>Accents</b><span>&lt;span class="accent [pos|neg|warn]"&gt; — Plex Mono normal · same size · semantic color</span></li>
+          <li><b>Card meta</b><span>"generated HH:MM:SS ET · &lt;model&gt; · $&lt;cost&gt;" — always present</span></li>
+          <li><b>Length</b><span>Soft cap ~110 words. If prompt returns more, truncate at the last sentence boundary.</span></li>
+          <li><b>Failure</b><span>If narrative.text is null, render the unavailable state (§04).</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <p class="narrative" style="font-size:15px;">Gained <span class="accent">+0.22%</span>; SPY <span class="accent">+0.18%</span>. <span class="accent warn">12 BUYs, 0 SELLs</span> — second run with no defensive signal.</p>
+      </div>
+    </div>
+
+    <!-- Highlights -->
+    <div class="anatomy">
+      <div>
+        <h3>3 · Highlights <code>_highlights.html</code></h3>
+        <p class="desc">Rule-based bullets. One line each, max ~14 words. The tag column is a 4-letter category code (BIAS · FLOW · DRAG · COST · RUN · DATA). Show at most 6; rules that don't fire are simply omitted.</p>
+        <ul class="spec-list">
+          <li><b>Row</b><span>grid 22px 1fr · padding 10 0 · dashed bottom rule</span></li>
+          <li><b>Tag</b><span>Plex Mono 10 · 0.04em · --muted · 4 chars max</span></li>
+          <li><b>Body</b><span>Plex Sans 13/1.45 · --ink-2 · &lt;b&gt; for the headline figure</span></li>
+          <li><b>Empty state</b><span>"Nothing notable today." centered in muted Plex Mono 12</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <ul class="highlights">
+          <li><span class="tag">BIAS</span><span><b>12/12 BUY ratings</b>, second run running. Possible directional bias.</span></li>
+          <li><span class="tag">DRAG</span><span><b>TSLA −1.4% MTD</b> is the largest contributor to drawdown.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Alerts -->
+    <div class="anatomy">
+      <div>
+        <h3>4 · Alerts ribbon <code>_alerts.html</code></h3>
+        <p class="desc">Rendered only when <code>alerts.length &gt; 0</code>. Sits above the scorecard, full bleed of the dashboard padding. One ribbon per alert; stack vertically with 8px gap when multiple. Severity is implied by the alert type and selects the color band.</p>
+        <ul class="spec-list">
+          <li><b>Geometry</b><span>1px border + 3px left accent · 12 16 padding · flex baseline gap 16</span></li>
+          <li><b>warn</b><span>--warn-soft bg · oklch(86% 0.06 80) border · --warn accent &amp; tag</span></li>
+          <li><b>error</b><span>--neg-soft bg · oklch(86% 0.06 25) border · --neg accent &amp; tag</span></li>
+          <li><b>Tag</b><span>Plex Mono 11 500 · UPPER · 0.08em · semantic color</span></li>
+          <li><b>Empty</b><span>Render nothing. Do not reserve space.</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <div class="ribbon">
+          <span class="tag">Stale data</span>
+          <span class="msg"><b>Last run was 38h ago.</b> Expected daily at 15:30 ET. Check the scheduler.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Equity curve -->
+    <div class="anatomy">
+      <div>
+        <h3>5 · Equity curve <code>_equity_curve.html</code></h3>
+        <p class="desc">Chart.js line chart inside the standard card chrome. Three series, fixed in this order: portfolio (solid ink, 2px), SPY (dashed blue, 1.4px), equal-weight buy-and-hold (dashed muted, 1.2px). Y-axis is % return from inception, centered on 0 with a dashed baseline.</p>
+        <ul class="spec-list">
+          <li><b>Aspect</b><span>~4.6 : 1 (height ≈ 260px at 1200px wide)</span></li>
+          <li><b>Y range</b><span>symmetric around 0, snapped to nearest 0.5% beyond data extreme</span></li>
+          <li><b>Gridlines</b><span>3 internal, --rule, no Y-axis line</span></li>
+          <li><b>Endpoint</b><span>3.5px dot on portfolio line · final % label in Plex Mono 10</span></li>
+          <li><b>Stats strip</b><span>3 cells below: best · worst · max drawdown, with date in --muted</span></li>
+          <li><b>Tooltip</b><span>Plex Mono 11, white bg, 1px border, all three series + the date</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <svg viewBox="0 0 320 80" preserveAspectRatio="none" style="width:100%; display:block;">
+          <line x1="0" y1="40" x2="320" y2="40" stroke="oklch(80% 0.006 80)" stroke-dasharray="2 4"/>
+          <polyline fill="none" stroke="oklch(56% 0.01 70)" stroke-width="1.2" stroke-dasharray="3 3" points="0,40 40,36 80,40 120,32 160,28 200,32 240,24 280,32 320,28"/>
+          <polyline fill="none" stroke="oklch(48% 0.13 245)" stroke-width="1.4" stroke-dasharray="4 4" points="0,40 40,38 80,34 120,32 160,28 200,32 240,28 280,30 320,32"/>
+          <polyline fill="none" stroke="oklch(22% 0.012 70)" stroke-width="2" points="0,40 40,42 80,48 120,54 160,58 200,52 240,46 280,44 320,46"/>
+          <circle cx="320" cy="46" r="2.5" fill="oklch(22% 0.012 70)"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Signal grid -->
+    <div class="anatomy">
+      <div>
+        <h3>6 · Signal heatmap <code>_signal_heatmap.html</code></h3>
+        <p class="desc">6 rows (one per watchlist ticker) × N session columns + an "avg" column. Square cells, color-coded by 5-tier rating. Skipped runs use a diagonal hatch; missing rating uses a dashed-outline placeholder. The number is centered inside each cell at 10px Plex Mono — it reads as a sparkline first, a grid second.</p>
+        <ul class="spec-list">
+          <li><b>Grid</b><span>grid-template-columns: 56px repeat(N, 1fr) 60px · gap 2</span></li>
+          <li><b>Cell</b><span>aspect-ratio 1/1 · 2px radius · centered figure</span></li>
+          <li><b>Scale</b><span>.h-5 → .h-1 (see tokens §02). Skip → .h-skip · NA → .h-na</span></li>
+          <li><b>Density</b><span>Default N = 14 sessions. If more would overflow, drop oldest columns first.</span></li>
+          <li><b>Row label</b><span>Plex Mono 10 · right-aligned · --ink · sticky on horizontal scroll if introduced</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <div style="display:grid; grid-template-columns: 40px repeat(6, 1fr) 36px; gap:2px;">
+          <div class="heat-row-label">NVDA</div>
+          <div class="heat-cell h-4">4</div><div class="heat-cell h-5">5</div><div class="heat-cell h-skip">▣</div><div class="heat-cell h-5">5</div><div class="heat-cell h-4">4</div><div class="heat-cell h-5">5</div>
+          <div class="heat-rating">4.6</div>
+          <div class="heat-row-label">TSLA</div>
+          <div class="heat-cell h-2">2</div><div class="heat-cell h-2">2</div><div class="heat-cell h-1">1</div><div class="heat-cell h-2">2</div><div class="heat-cell h-2">2</div><div class="heat-cell h-3">3</div>
+          <div class="heat-rating">2.0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Holdings -->
+    <div class="anatomy">
+      <div>
+        <h3>7 · Holdings table <code>_holdings.html</code></h3>
+        <p class="desc">Standard dense data table. All numerics right-aligned and tabular. Weight column carries a thin horizontal bar that visualises the position size proportionally to the largest holding. Drag bar flips to <code>--neg</code> when the position is in net loss.</p>
+        <ul class="spec-list">
+          <li><b>Rows</b><span>11px vertical pad · Plex Mono 12.5 · 1px dashed --rule between</span></li>
+          <li><b>Header</b><span>Plex Mono 10 500 · 0.08em · UPPER · --surface-2 bg</span></li>
+          <li><b>Weight bar</b><span>6px tall · 1px radius · width = weight/maxWeight · bg --paper-deep, fill --ink-2 (or --neg)</span></li>
+          <li><b>Latest signal</b><span>Inline rating-chip: 10px swatch in the heatmap scale + "<i>N · &lt;label&gt;</i>"</span></li>
+          <li><b>Zero positions</b><span>Show the row; mark Qty &amp; P&amp;L as em-dash in --muted</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <table class="tbl">
+          <thead><tr><th>Ticker</th><th class="num">Day P&amp;L</th><th>Weight</th><th>Signal</th></tr></thead>
+          <tbody>
+            <tr><td><span class="ticker">NVDA</span></td><td class="num pos-pl">+148.20</td><td class="bar-cell"><div class="pct-bar"><span style="width:62%"></span></div></td><td><span class="rating-chip"><span class="sw h-5"></span>5</span></td></tr>
+            <tr><td><span class="ticker">TSLA</span></td><td class="num neg-pl">−41.04</td><td class="bar-cell"><div class="pct-bar"><span style="width:12%; background:var(--neg)"></span></div></td><td><span class="rating-chip"><span class="sw h-3"></span>3</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Orders -->
+    <div class="anatomy">
+      <div>
+        <h3>8 · Today's actions <code>_orders.html</code></h3>
+        <p class="desc">Horizontal strip of order cards, one per fill or skip in order of execution. Each card is three lines: timestamp, action, reason. Action color matches semantics — green for BUY-acted, rust for SELL, muted for SKIP.</p>
+        <ul class="spec-list">
+          <li><b>Strip</b><span>flex row · 1px --rule between · no horizontal scroll, allow wrap on overflow</span></li>
+          <li><b>Card</b><span>14 16 padding · column flex · gap 4 · min-width 180</span></li>
+          <li><b>when</b><span>Plex Mono 10 · UPPER · --muted</span></li>
+          <li><b>what</b><span>Plex Mono 13 · --pos / --neg / --muted by class</span></li>
+          <li><b>why</b><span>Plex Sans 12 · --ink-2 · the rating that produced it, or the safety guard that blocked it</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <div class="orders" style="border:0;">
+          <div class="order-card order-buy" style="flex:1;"><span class="when">15:30:09</span><span class="what">BUY 6 NVDA @ 441.86</span><span class="why">rating 5 · acted</span></div>
+          <div class="order-card order-skip" style="flex:1;"><span class="when">15:30:17</span><span class="what">SKIP TSLA · BUY 3</span><span class="why">cash floor</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ops -->
+    <div class="anatomy">
+      <div>
+        <h3>9 · Ops strip <code>_ops.html</code></h3>
+        <p class="desc">Six small cells. Status checks at a glance. Green dot = healthy; amber dot = degraded; rust dot = down. Dot is a unicode bullet (●), not an SVG, so it inherits color cleanly. This panel answers "is the system healthy?" — keep it dry, no prose.</p>
+        <ul class="spec-list">
+          <li><b>Grid</b><span>repeat(6, 1fr) · 1px gap · same chrome as scorecard</span></li>
+          <li><b>Cell</b><span>12 14 padding · column flex · gap 3</span></li>
+          <li><b>Label</b><span>Plex Mono 10 · UPPER · 0.06em · --muted</span></li>
+          <li><b>Value</b><span>Plex Mono 13 · --ink · dot prefix where applicable</span></li>
+        </ul>
+      </div>
+      <div class="demo">
+        <div class="ops" style="grid-template-columns:1fr 1fr;">
+          <div class="cell"><span class="l">FastAPI</span><span class="v"><span class="ok">●</span> up · 0.21s p50</span></div>
+          <div class="cell"><span class="l">Alpaca paper</span><span class="v"><span class="ok">●</span> connected</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════ STATES ════════════════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="sec-tag">04 · STATES</div>
+      <div>
+        <h2>Degraded paths.</h2>
+        <p>The artifact pipeline can fail in specific, enumerable ways. Each has a defined visual; never let a panel render with fake-zero data or vanish silently.</p>
+      </div>
+    </div>
+
+    <div class="state-grid">
+      <div class="state">
+        <div class="label">A · Narrative unavailable</div>
+        <div class="body">
+          <div style="font-family:var(--mono); font-size:12px; color:var(--muted); padding: 24px 0; text-align:center; border: 1px dashed var(--border);">
+            Narrative unavailable for this run.<br><span style="color:var(--faint);">LLM call failed at 15:34:11 ET — rerun aggregator to retry.</span>
+          </div>
+          <p style="font-size:12px; color:var(--ink-2); margin: 12px 0 0;">Use when <code>narrative.text === null</code>. Keep card head intact. Other panels unaffected.</p>
+        </div>
+      </div>
+
+      <div class="state">
+        <div class="label">B · Stale data alert</div>
+        <div class="body">
+          <div class="ribbon" style="margin:0;">
+            <span class="tag">Stale data</span>
+            <span class="msg"><b>Last run was 38h ago.</b> Expected daily at 15:30 ET.</span>
+          </div>
+          <p style="font-size:12px; color:var(--ink-2); margin: 12px 0 0;">Fires when <code>artifact.generated_at &gt; 24h</code> on a trading day. Rest of page renders the last good artifact, dimmed to 70% opacity? — no, keep at full opacity but show this ribbon.</p>
+        </div>
+      </div>
+
+      <div class="state">
+        <div class="label">C · Failed run</div>
+        <div class="body">
+          <div class="ribbon" style="margin:0; background: var(--neg-soft); border-color: oklch(86% 0.06 25); border-left-color: var(--neg);">
+            <span class="tag" style="color:var(--neg);">Run failed</span>
+            <span class="msg"><b>2026-05-26 15:30 run errored at "fundamentals_analyst".</b> Stack in logs/run-20260526.log.</span>
+          </div>
+          <p style="font-size:12px; color:var(--ink-2); margin: 12px 0 0;">Fires when latest run record has <code>status: error</code>. Run health KPI also flips to <code>--neg</code>.</p>
+        </div>
+      </div>
+
+      <div class="state">
+        <div class="label">D · Cost spike</div>
+        <div class="body">
+          <div class="ribbon" style="margin:0;">
+            <span class="tag">Cost spike</span>
+            <span class="msg"><b>LLM cost today is 2.1× the 7-day average</b> ($3.84 vs $1.71). Check for retried calls.</span>
+          </div>
+          <p style="font-size:12px; color:var(--ink-2); margin: 12px 0 0;">Fires when <code>today / 7d_avg &gt; 1.5</code>. Cost KPI value flips to <code>--warn</code>.</p>
+        </div>
+      </div>
+
+      <div class="state">
+        <div class="label">E · No benchmark</div>
+        <div class="body">
+          <div style="font-family:var(--mono); font-size:12px; color:var(--muted); padding: 24px 0; text-align:center; border: 1px dashed var(--border);">
+            SPY benchmark unavailable — yfinance fetch failed.<br><span style="color:var(--faint);">Portfolio line still rendered.</span>
+          </div>
+          <p style="font-size:12px; color:var(--ink-2); margin: 12px 0 0;">If <code>benchmark.spy === null</code>, drop the benchmark series and add this caption under the equity card. Do not block the curve.</p>
+        </div>
+      </div>
+
+      <div class="state">
+        <div class="label">F · Empty inception (day 0)</div>
+        <div class="body">
+          <div style="font-family:var(--mono); font-size:12px; color:var(--muted); padding: 24px 0; text-align:center; border: 1px dashed var(--border);">
+            Equity curve needs ≥ 2 sessions to render.<br><span style="color:var(--faint);">Next bar: 27 May 15:30 ET.</span>
+          </div>
+          <p style="font-size:12px; color:var(--ink-2); margin: 12px 0 0;">Use for any panel that requires multi-session history when there's only one. Highlights, scorecard, holdings still render normally.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════ IMPLEMENTATION RULES ════════════════════ -->
+  <section>
+    <div class="sec-head">
+      <div class="sec-tag">05 · IMPLEMENTATION RULES</div>
+      <div>
+        <h2>What Claude Code should and shouldn't do.</h2>
+        <p>Read these as hard constraints. If a constraint conflicts with the implementation plan, the plan wins on architecture and this SOP wins on visual treatment.</p>
+      </div>
+    </div>
+
+    <div class="rules">
+      <div class="rule-block">
+        <h4>Do</h4>
+        <ul>
+          <li>Read every figure from <code>latest.json</code>. Never recompute in the template or in JS.</li>
+          <li>Codify tokens as CSS custom properties on <code>:root</code> in <code>dashboard.css</code>. Reference them everywhere.</li>
+          <li>Use <code>font-variant-numeric: tabular-nums</code> on <em>every</em> numeric span. Misalignment is a regression.</li>
+          <li>Render alerts only when present. The DOM node should be absent when <code>alerts</code> is empty.</li>
+          <li>Generate the narrative in the aggregator, persist it on the artifact, render it as static markup.</li>
+          <li>Make panels work at 1280px minimum without horizontal scroll. The page stops being beautiful below that — that's fine.</li>
+          <li>Treat ratings 1-5 strictly per the heatmap palette. No new colors.</li>
+        </ul>
+      </div>
+      <div class="rule-block">
+        <h4>Don't</h4>
+        <ul>
+          <li>No client-side LLM calls. No <code>window.claude</code> from this page.</li>
+          <li>No client-side yfinance, no client-side anything network. The browser reads one JSON.</li>
+          <li>No drop shadows on cards. No rounded corners on cards. No gradients anywhere.</li>
+          <li>No emoji. No decorative SVG. No icons unless they carry information (the pulse dot, the unicode bullets).</li>
+          <li>No tooltips that hide critical numbers. Every number on the page is visible without interaction.</li>
+          <li>No skeleton loaders or shimmers — the artifact is either present or it isn't. If missing, show the "no run yet" panel.</li>
+          <li>No third-party UI kit, no Tailwind, no component library. Hand-rolled CSS, classed semantically, one stylesheet.</li>
+        </ul>
+      </div>
+      <div class="rule-block">
+        <h4>Refresh contract</h4>
+        <ul>
+          <li><code>GET /dashboard</code> returns the full page wrapped in <code>&lt;div id="dash-root" hx-get="/dashboard/fragment" hx-trigger="every 60s" hx-swap="innerHTML"&gt;</code>.</li>
+          <li><code>GET /dashboard/fragment</code> returns the body markup only — same Jinja partials, no outer chrome.</li>
+          <li>Soft refresh fades the container <code>opacity 0.6 → 1.0</code> over 120ms. No spinner.</li>
+          <li>If the fragment request fails, leave the existing DOM in place and surface a small Plex Mono 11 caption in the meta row: <code>last refresh failed · retrying</code>.</li>
+        </ul>
+      </div>
+      <div class="rule-block">
+        <h4>Number formatting</h4>
+        <ul>
+          <li>Currency — <code>$1,234</code> for $&gt;=1k, <code>$12.34</code> for &lt;1k. Two decimals for per-share prices.</li>
+          <li>Percent — always one decimal, signed: <code>+0.2%</code>, <code>−1.0%</code>. Use a real minus (U+2212), not a hyphen.</li>
+          <li>Time — <code>HH:MM:SS ET</code> with seconds for run timestamps; <code>HH:MM ET</code> for next-run.</li>
+          <li>Dates — <code>DD MMM</code> for axis labels (<code>26 May</code>), <code>YYYY-MM-DD</code> in raw run logs only.</li>
+          <li>Token count — <code>64,210 tok</code>. Cost — <code>$1.84</code> two decimals, <code>$24.39</code> two decimals.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════ FOOTER ════════════════════ -->
+  <footer class="doc-foot">
+    <span>Trading Agent Dashboard · Design SOP v1.0 · 26 May 2026</span>
+    <span>For implementation by Claude Code · ship in order §03.1 → §03.9</span>
+  </footer>
+
+</div><!-- /page -->
+
+</body>
+</html>
