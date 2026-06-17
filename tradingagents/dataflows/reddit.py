@@ -58,10 +58,32 @@ _UA_DEFAULT = "tradingagents/0.2 (+https://github.com/TauricResearch/TradingAgen
 # investing trend more measured. Caller can override.
 DEFAULT_SUBREDDITS = ("wallstreetbets", "stocks", "investing")
 
+# Transient HTTP statuses worth retrying. 429 is an explicit rate limit; 422
+# is Arctic-Shift intermittently rejecting otherwise-valid queries under load
+# (observed nightly — the identical request succeeds seconds later); 5xx are
+# server-side blips. A genuine 4xx (400/403/404) is a real request error that
+# a retry won't fix, so we surface it immediately instead of burning time.
+_RETRYABLE_STATUS = frozenset({422, 429, 500, 502, 503, 504})
+
+# Upper bound on any single backoff sleep, so a misbehaving Retry-After header
+# (or a long exponential tail) can't stall the per-ticker pipeline.
+_MAX_BACKOFF = 10.0
+
 
 def _user_agent() -> str:
     # Honour the existing env var so .env doesn't need a rename.
     return os.environ.get("REDDIT_USER_AGENT") or _UA_DEFAULT
+
+
+def _retry_after_seconds(exc: HTTPError, default: float) -> float:
+    """Best-effort parse of a ``Retry-After`` header (integer seconds form).
+    Falls back to ``default`` when absent or non-numeric (HTTP-date form)."""
+    headers = getattr(exc, "headers", None)
+    raw = headers.get("Retry-After") if headers else None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return default
 
 
 def _fetch_subreddit(
@@ -69,6 +91,8 @@ def _fetch_subreddit(
     sub: str,
     limit: int,
     timeout: float,
+    retries: int = 2,
+    backoff: float = 0.8,
 ) -> list[dict]:
     """Hit Arctic-Shift for the most recent ``limit`` posts mentioning
     ``ticker`` in ``sub``. Returns a list of post dicts in the standard
@@ -79,7 +103,12 @@ def _fetch_subreddit(
     title-mention and body-mention posts — broader than title-only,
     closer to what the sentiment analyst wants.
 
-    On any failure: log + add a structured data_warning, return [].
+    Transient failures (HTTP 422/429/5xx, network errors, garbled JSON) are
+    retried up to ``retries`` times with exponential backoff — Arctic-Shift
+    returns a spurious 422 for valid queries under load and a retry almost
+    always succeeds. The structured data_warning + log line are emitted only
+    after the final attempt fails, so recovered blips don't pollute the
+    per-run data-quality count. On exhaustion / non-retryable error: return [].
     """
     qs = urlencode({
         "query": ticker,         # full-text search, equivalent to PRAW's q=
@@ -95,35 +124,51 @@ def _fetch_subreddit(
             "Accept": "application/json",
         },
     )
-    try:
-        with urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read())
-    except HTTPError as exc:
-        if exc.code == 429:
-            add_warning(
-                "arcticshift_rate_limited",
-                f"r/{sub} · {ticker}: HTTP 429 (Arctic-Shift rate limit hit)",
-            )
-        else:
-            add_warning(
-                "arcticshift_unavailable",
-                f"r/{sub} · {ticker}: HTTP {exc.code}",
-            )
-        logger.warning("Arctic-Shift fetch failed for r/%s · %s: %s", sub, ticker, exc)
-        return []
-    except (URLError, json.JSONDecodeError, TimeoutError) as exc:
+
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            with urlopen(req, timeout=timeout) as resp:
+                payload = json.loads(resp.read())
+            # Arctic-Shift returns {"data": [...post objects...]} — flat array,
+            # no data.children nesting like Reddit's own API. Each entry already
+            # has the fields the formatter needs.
+            posts = payload.get("data") or []
+            return [p for p in posts if isinstance(p, dict)]
+        except HTTPError as exc:
+            last_exc = exc
+            if exc.code not in _RETRYABLE_STATUS:
+                break  # genuine client error — retrying won't help
+        except (URLError, json.JSONDecodeError, TimeoutError) as exc:
+            last_exc = exc
+
+        if attempt < retries:
+            delay = backoff * (2 ** attempt)
+            if isinstance(last_exc, HTTPError) and last_exc.code == 429:
+                delay = _retry_after_seconds(last_exc, default=delay)
+            time.sleep(min(delay, _MAX_BACKOFF))
+
+    # All attempts exhausted (or a non-retryable status) — surface it now.
+    if isinstance(last_exc, HTTPError) and last_exc.code == 429:
+        add_warning(
+            "arcticshift_rate_limited",
+            f"r/{sub} · {ticker}: HTTP 429 (Arctic-Shift rate limit hit)",
+        )
+    elif isinstance(last_exc, HTTPError):
         add_warning(
             "arcticshift_unavailable",
-            f"r/{sub} · {ticker}: {type(exc).__name__}",
+            f"r/{sub} · {ticker}: HTTP {last_exc.code}",
         )
-        logger.warning("Arctic-Shift fetch failed for r/%s · %s: %s", sub, ticker, exc)
-        return []
-
-    # Arctic-Shift returns {"data": [...post objects...]} — flat array,
-    # no data.children nesting like Reddit's own API. Each entry already
-    # has the fields the formatter needs.
-    posts = payload.get("data") or []
-    return [p for p in posts if isinstance(p, dict)]
+    else:
+        add_warning(
+            "arcticshift_unavailable",
+            f"r/{sub} · {ticker}: {type(last_exc).__name__}",
+        )
+    logger.warning(
+        "Arctic-Shift fetch failed for r/%s · %s after %d attempt(s): %s",
+        sub, ticker, retries + 1, last_exc,
+    )
+    return []
 
 
 def fetch_reddit_posts(
@@ -132,19 +177,23 @@ def fetch_reddit_posts(
     limit_per_sub: int = 5,
     timeout: float = 10.0,
     inter_request_delay: float = 0.4,
+    retries: int = 2,
+    backoff: float = 0.8,
 ) -> str:
     """Fetch recent Reddit posts mentioning ``ticker`` across finance
     subreddits and return them as a formatted plaintext block.
 
     ``inter_request_delay`` keeps us under any per-IP rate limit even
     if the caller queries many subreddits in tight succession.
+    ``retries``/``backoff`` are forwarded to :func:`_fetch_subreddit` to
+    ride out Arctic-Shift's transient 422/5xx responses.
     """
     blocks = []
     total_posts = 0
     for i, sub in enumerate(subreddits):
         if i > 0:
             time.sleep(inter_request_delay)
-        posts = _fetch_subreddit(ticker, sub, limit_per_sub, timeout)
+        posts = _fetch_subreddit(ticker, sub, limit_per_sub, timeout, retries, backoff)
         total_posts += len(posts)
         if not posts:
             blocks.append(f"r/{sub}: <no posts found mentioning {ticker.upper()} in the past 7 days>")
